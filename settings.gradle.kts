@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "BijliCheck"
-include(":app")
+include(":app", ":billing")

@@ -25,6 +25,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":billing"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(platform(libs.compose.bom))
