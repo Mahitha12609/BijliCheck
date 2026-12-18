@@ -12,6 +12,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.FileAlreadyExistsException
 import java.time.Instant
+import java.util.Properties
 
 class CaptureTest {
     @get:Rule
@@ -42,6 +43,18 @@ class CaptureTest {
         assertThrows(FileAlreadyExistsException::class.java) { store.keep(second) }
         assertEquals("first", File(saved, second.name).readText())
         assertTrue(second.exists())
+    }
+
+    @Test
+    fun recordIsKeptBesideThePhotoAndSurvivesAClash() {
+        val record = Properties().apply { setProperty("confirmed.serial", "1234567") }
+        store.keep(store.newFile(Mode.PHOTO, at).apply { writeText("first") }, record)
+        val second = store.newFile(Mode.PHOTO, at).apply { writeText("second") }
+        assertThrows(FileAlreadyExistsException::class.java) { store.keep(second, Properties()) }
+        val stored = Properties().apply {
+            File(saved, "${second.nameWithoutExtension}.properties").reader().use { load(it) }
+        }
+        assertEquals("1234567", stored.getProperty("confirmed.serial"))
     }
 
     @Test

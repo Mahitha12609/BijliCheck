@@ -2,10 +2,13 @@ package bijlicheck.vision.camera
 
 import androidx.camera.video.VideoRecordEvent.Finalize
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Properties
 
 enum class Mode(val prefix: String, val extension: String) {
     PHOTO("meter", "jpg"),
@@ -21,10 +24,22 @@ class CaptureStore(private val pending: File, private val saved: File) {
         return File(pending, "${mode.prefix}-${STAMP.format(at)}.${mode.extension}")
     }
 
-    /** Never overwrites an existing capture. Throws IOException if the move fails. */
-    fun keep(file: File): File {
+    /**
+     * Never overwrites an existing capture. Throws IOException if saving fails, leaving the pending file.
+     * [record] is stored beside the capture under the same name.
+     */
+    fun keep(file: File, record: Properties? = null): File {
         Files.createDirectories(saved.toPath())
-        return Files.move(file.toPath(), File(saved, file.name).toPath()).toFile()
+        val target = File(saved, file.name)
+        if (target.exists()) throw FileAlreadyExistsException(target.path)
+        val notes = File(saved, "${file.nameWithoutExtension}.properties")
+        try {
+            record?.let { notes.bufferedWriter().use { out -> it.store(out, null) } }
+            return Files.move(file.toPath(), target.toPath()).toFile()
+        } catch (e: IOException) {
+            notes.delete()
+            throw e
+        }
     }
 
     private companion object {

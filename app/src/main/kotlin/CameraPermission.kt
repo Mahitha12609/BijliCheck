@@ -12,20 +12,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import bijlicheck.app.BlockButton
+import bijlicheck.app.Look
 import bijlicheck.app.R
 
 /** Shows [content] once the camera is allowed, and explains why it is needed until then. */
@@ -52,22 +53,20 @@ fun CameraPermission(content: @Composable () -> Unit) {
         content()
         return
     }
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(stringResource(R.string.permission_reason))
-        Button(onClick = {
-            if (blocked) {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                )
-            } else {
-                ask.launch(Manifest.permission.CAMERA)
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), Arrangement.Bottom) {
+        BasicText(stringResource(R.string.permission_title), style = Look.Title)
+        BasicText(stringResource(R.string.permission_reason), Modifier.padding(top = 8.dp, bottom = 28.dp), Look.Body)
+        BlockButton(
+            stringResource(if (blocked) R.string.permission_settings else R.string.permission_allow),
+            onClick = {
+                if (blocked) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    )
+                } else {
+                    ask.launch(Manifest.permission.CAMERA)
+                }
             }
-        }) {
-            Text(stringResource(if (blocked) R.string.permission_settings else R.string.permission_allow))
-        }
+        )
     }
 }

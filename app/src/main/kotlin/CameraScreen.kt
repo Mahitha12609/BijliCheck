@@ -2,8 +2,6 @@ package bijlicheck.vision.camera
 
 import android.util.Range
 import android.widget.Toast
-import android.widget.VideoView
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -20,25 +18,20 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.camera.view.video.AudioConfig
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,17 +44,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import bijlicheck.app.BlockButton
+import bijlicheck.app.Look
 import bijlicheck.app.R
-import coil.compose.AsyncImage
+import bijlicheck.app.TextButton
 import java.io.File
 import java.io.IOException
+import java.util.Properties
 import java.util.concurrent.TimeUnit
 
 private const val LED_SECONDS = 60L
@@ -81,22 +85,20 @@ fun CameraScreen() {
         Viewfinder(mode, { mode = it }, store, { reviewing = it.path }, ::say)
     } else {
         val file = File(path)
-        Review(
-            file, mode,
-            onKeep = {
-                try {
-                    store.keep(file)
-                    say(R.string.saved)
-                    reviewing = null
-                } catch (_: IOException) {
-                    say(R.string.error_capture)
-                }
-            },
-            onRetake = {
-                file.delete()
+        fun keep(record: Properties? = null) {
+            try {
+                store.keep(file, record)
+                say(R.string.saved)
                 reviewing = null
+            } catch (_: IOException) {
+                say(R.string.error_capture)
             }
-        )
+        }
+        fun retake() {
+            file.delete()
+            reviewing = null
+        }
+        if (mode == Mode.PHOTO) PhotoReview(file, ::keep, ::retake) else VideoReview(file, { keep() }, ::retake)
     }
 }
 
@@ -194,10 +196,22 @@ private fun Viewfinder(
     }
 
     if (!available) {
-        Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { Text(stringResource(R.string.no_camera)) }
+        Box(Modifier.fillMaxSize().padding(28.dp), Alignment.CenterStart) {
+            BasicText(stringResource(R.string.no_camera), style = Look.Title)
+        }
         return
     }
-    Box(Modifier.fillMaxSize()) {
+    ViewfinderFrame(
+        mode, onMode,
+        busy = takingPhoto || !ready,
+        recordedSeconds = if (recording != null) seconds else null,
+        torchOn = if (hasTorch) torch == TorchState.ON else null,
+        onTorch = { controller.enableTorch(torch != TorchState.ON) },
+        onCapture = {
+            val active = recording
+            if (active != null) active.stop() else if (mode == Mode.LED) record() else takePhoto()
+        }
+    ) {
         AndroidView(
             factory = {
                 PreviewView(it).apply {
@@ -208,69 +222,87 @@ private fun Viewfinder(
             modifier = Modifier.fillMaxSize(),
             update = { it.keepScreenOn = recording != null }
         )
-        val guide = if (mode == Mode.PHOTO) Modifier.fillMaxWidth(0.85f).height(140.dp) else Modifier.size(96.dp)
-        Box(Modifier.align(Alignment.Center).then(guide).border(3.dp, Color.Yellow, RoundedCornerShape(12.dp)))
+    }
+}
 
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Mode.entries.forEachIndexed { index, item ->
-                        SegmentedButton(
-                            selected = mode == item,
-                            onClick = { onMode(item) },
-                            shape = SegmentedButtonDefaults.itemShape(index, Mode.entries.size),
-                            enabled = recording == null && !takingPhoto
-                        ) {
-                            Text(stringResource(if (item == Mode.PHOTO) R.string.mode_photo else R.string.mode_led))
+/** [recordedSeconds] is null when not recording, [torchOn] when the phone has no light. */
+@Composable
+internal fun ViewfinderFrame(
+    mode: Mode,
+    onMode: (Mode) -> Unit,
+    busy: Boolean,
+    recordedSeconds: Long?,
+    torchOn: Boolean?,
+    onTorch: () -> Unit,
+    onCapture: () -> Unit,
+    preview: @Composable () -> Unit
+) {
+    val photo = mode == Mode.PHOTO
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(28.dp)) {
+            Tab(stringResource(R.string.mode_photo), photo, !busy && recordedSeconds == null) { onMode(Mode.PHOTO) }
+            Tab(stringResource(R.string.mode_led), !photo, !busy && recordedSeconds == null) { onMode(Mode.LED) }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink).clipToBounds(), Alignment.Center) {
+            preview()
+            Box((if (photo) Modifier.fillMaxSize().padding(26.dp) else Modifier.size(92.dp)).cornerMarks())
+        }
+        Column(Modifier.padding(20.dp, 14.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp)) {
+            BasicText(
+                stringResource(if (photo) R.string.hint_photo else R.string.hint_led),
+                Modifier.heightIn(min = 46.dp), Look.Body
+            )
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                if (recordedSeconds != null) {
+                    BasicText(
+                        stringResource(R.string.recorded, recordedSeconds, LED_SECONDS),
+                        style = Look.Digits.copy(color = Look.Lamp, fontSize = 24.sp)
+                    )
+                } else if (torchOn != null) {
+                    TextButton(stringResource(if (torchOn) R.string.torch_off else R.string.torch_on), onTorch)
+                } else {
+                    Spacer(Modifier)
+                }
+                BlockButton(
+                    stringResource(
+                        when {
+                            recordedSeconds != null -> R.string.stop
+                            photo -> R.string.take_photo
+                            else -> R.string.record
                         }
-                    }
-                }
-                Text(
-                    stringResource(if (mode == Mode.PHOTO) R.string.hint_photo else R.string.hint_led),
-                    color = Color.White
+                    ),
+                    onCapture, enabled = !busy, color = if (recordedSeconds != null) Look.Lamp else Look.Ink
                 )
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                if (hasTorch) {
-                    FilledTonalButton(onClick = { controller.enableTorch(torch != TorchState.ON) }) {
-                        Text(stringResource(if (torch == TorchState.ON) R.string.torch_off else R.string.torch_on))
-                    }
-                }
-                val active = recording
-                when {
-                    active != null -> Button(onClick = active::stop) { Text(stringResource(R.string.stop, seconds)) }
-                    mode == Mode.LED -> Button(onClick = ::record, enabled = ready) { Text(stringResource(R.string.record)) }
-                    else -> Button(onClick = ::takePhoto, enabled = ready && !takingPhoto) {
-                        Text(stringResource(R.string.take_photo))
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun Review(file: File, mode: Mode, onKeep: () -> Unit, onRetake: () -> Unit) {
-    BackHandler(onBack = onRetake)
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            if (mode == Mode.PHOTO) {
-                AsyncImage(file, stringResource(R.string.photo_review), Modifier.fillMaxSize())
-            } else {
-                AndroidView(factory = {
-                    VideoView(it).apply {
-                        setOnPreparedListener { player ->
-                            player.isLooping = true
-                            start()
-                        }
-                        setVideoPath(file.path)
-                    }
-                })
-            }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            OutlinedButton(onClick = onRetake) { Text(stringResource(R.string.retake)) }
-            Button(onClick = onKeep) { Text(stringResource(R.string.keep)) }
+private fun Tab(text: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 52.dp)
+            .clickable(enabled, role = Role.Tab, onClick = onClick)
+            .semantics { selected = chosen }
+            .drawBehind {
+                if (chosen) drawRect(Look.Ink, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
+            },
+        Alignment.Center
+    ) { BasicText(text, style = Look.Label.copy(color = if (chosen) Look.Ink else Look.Faded)) }
+}
+
+/** Four corner marks, so the frame does not cover what is being photographed. */
+private fun Modifier.cornerMarks() = drawBehind {
+    val arm = minOf(size.minDimension / 4, 30.dp.toPx())
+    for (x in listOf(0f, size.width)) for (y in listOf(0f, size.height)) {
+        val corner = Offset(x, y)
+        val inX = if (x == 0f) arm else -arm
+        val inY = if (y == 0f) arm else -arm
+        // The dark edge keeps the marks visible on a pale meter.
+        for ((color, width) in listOf(Look.Ink to 7.dp, Look.Lcd to 3.dp)) {
+            drawLine(color, corner, corner + Offset(inX, 0f), width.toPx(), StrokeCap.Square)
+            drawLine(color, corner, corner + Offset(0f, inY), width.toPx(), StrokeCap.Square)
         }
     }
 }
