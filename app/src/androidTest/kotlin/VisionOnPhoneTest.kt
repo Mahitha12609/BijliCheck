@@ -78,7 +78,7 @@ class VisionOnPhoneTest {
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         assertEquals(
             MeterLabel(Subject.METER, MeterDetails("12345678", 3200, 1, "Genus")),
-            runBlocking { recogniseMeter(context, file) }
+            runBlocking { recogniseMeter(file) }
         )
     }
 

@@ -1,15 +1,18 @@
 package bijlicheck.vision.meter
 
+import bijlicheck.vision.text.Word
+import java.math.BigDecimal
 import java.util.Properties
 
 enum class Subject { METER, BILL, UNCLEAR }
 
-/** What identifies a meter. Null means unknown, never a guess. */
+/** What a meter shows. [kwh] is the display, the rest is its label. Null means unknown, never a guess. */
 data class MeterDetails(
     val serial: String? = null,
     val impPerKwh: Int? = null,
     val phases: Int? = null,
-    val make: String? = null
+    val make: String? = null,
+    val kwh: BigDecimal? = null
 )
 
 /** [details] are suggestions for the user to check against the label. */
@@ -89,6 +92,37 @@ fun readMeterLabel(text: String): MeterLabel {
     )
 }
 
+private val KWH_SIGN = pattern("""$KWH\W?""")
+private val PLAIN_DECIMAL = Regex("""\d{1,8}\.\d{1,3}""")
+
+/** The kWh sign of a display, not the one in a pulse rate such as 3200 imp/kWh. */
+internal fun kwhSign(row: List<Word>): Word? =
+    if (PULSE_UNIT.containsMatchIn(row.joinToString(" ") { it.text })) null
+    else row.singleOrNull { KWH_SIGN.matches(it.text) }
+
+/**
+ * Displays also show voltage, load, date and kVAh in turn, so a number counts only with a kWh sign beside it.
+ * Null if there is no such number, or more than one.
+ */
+fun displayReading(rows: List<List<Word>>, segments: List<SegmentNumber>): BigDecimal? {
+    val answers = rows.flatMap { row ->
+        val sign = kwhSign(row)?.box ?: return@flatMap emptyList()
+        val shown = segments.filter { (_, box) ->
+            sign.middle in (box.top - box.height / 2)..(box.bottom + box.height / 2) &&
+                sign.left in box.left..(box.right + box.height * 3)
+        }.map { it.digits }
+        // Dot matrix displays look like print. The point must have been seen, as it is easily lost.
+        shown.ifEmpty {
+            listOfNotNull(row.lastOrNull { it.box.right <= sign.left }?.text?.takeIf(PLAIN_DECIMAL::matches))
+        }
+    }
+    return answers.distinct().singleOrNull()?.let(::parseReading)
+}
+
+/** Null if [text] is not a reading a meter could show. */
+fun parseReading(text: String): BigDecimal? =
+    text.trim().takeIf { Regex("""\d{1,9}(\.\d{1,3})?""").matches(it) }?.toBigDecimal()
+
 /** Null if [text] is not a pulse rate a household meter could have. */
 fun parsePulseRate(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 100..99_999 }
 
@@ -99,6 +133,7 @@ fun meterRecord(read: MeterLabel?, confirmed: MeterDetails) = Properties().apply
         details.impPerKwh?.let { setProperty("$prefix.impPerKwh", it.toString()) }
         details.phases?.let { setProperty("$prefix.phases", it.toString()) }
         details.make?.let { setProperty("$prefix.make", it) }
+        details.kwh?.let { setProperty("$prefix.kwh", it.toPlainString()) }
     }
     read?.let {
         setProperty("read.subject", it.subject.name)

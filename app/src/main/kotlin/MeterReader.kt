@@ -1,26 +1,39 @@
 package bijlicheck.vision.meter
 
-import android.content.Context
-import android.net.Uri
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import android.graphics.Bitmap
+import bijlicheck.vision.text.Box
+import bijlicheck.vision.text.Word
+import bijlicheck.vision.text.openPhoto
+import bijlicheck.vision.text.readText
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
-/** Reads a meter photo with the text model bundled in the app. Throws if the photo cannot be read. */
-suspend fun recogniseMeter(context: Context, photo: File): MeterLabel {
-    val image = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, Uri.fromFile(photo)) }
-    return TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { client ->
-        val text = suspendCancellableCoroutine { next ->
-            client.process(image)
-                .addOnSuccessListener { next.resume(it.text) }
-                .addOnFailureListener { next.resumeWithException(it) }
-        }
-        readMeterLabel(text)
+private const val DISPLAY_SEARCH_SIDE = 1200
+
+/** Reads the label and the kWh display. Throws if the photo cannot be read. */
+suspend fun recogniseMeter(photo: File): MeterLabel {
+    val picture = openPhoto(photo)
+    val page = readText(picture)
+    val label = readMeterLabel(page.text)
+    if (label.subject == Subject.BILL || page.rows.none { kwhSign(it) != null }) return label
+    val kwh = withContext(Dispatchers.Default) { displayReading(page.rows, findSegments(picture)) }
+    return label.copy(details = label.details.copy(kwh = kwh))
+}
+
+private fun findSegments(picture: Bitmap): List<SegmentNumber> {
+    val scale = minOf(1.0, DISPLAY_SEARCH_SIDE.toDouble() / maxOf(picture.width, picture.height))
+    val small = Bitmap.createScaledBitmap(
+        picture, (picture.width * scale).toInt(), (picture.height * scale).toInt(), true
+    )
+    val pixels = IntArray(small.width * small.height)
+    small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+    for (i in pixels.indices) {
+        val colour = pixels[i]
+        pixels[i] = ((colour shr 16 and 255) * 3 + (colour shr 8 and 255) * 6 + (colour and 255)) / 10
+    }
+    fun full(value: Int) = (value / scale).toInt()
+    return readSegments(Grey(small.width, small.height, pixels)).map {
+        it.copy(box = Box(full(it.box.left), full(it.box.top), full(it.box.right), full(it.box.bottom)))
     }
 }

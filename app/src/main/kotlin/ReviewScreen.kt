@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +51,7 @@ import bijlicheck.vision.meter.MeterLabel
 import bijlicheck.vision.meter.Subject
 import bijlicheck.vision.meter.meterRecord
 import bijlicheck.vision.meter.parsePulseRate
+import bijlicheck.vision.meter.parseReading
 import bijlicheck.vision.meter.recogniseMeter
 import bijlicheck.vision.pulse.PulseCount
 import bijlicheck.vision.pulse.Timing
@@ -68,11 +68,10 @@ import kotlin.coroutines.cancellation.CancellationException
 @Composable
 fun PhotoReview(photo: File, onKeep: (Properties) -> Unit, onRetake: () -> Unit) {
     BackHandler(onBack = onRetake)
-    val context = LocalContext.current
     var label by remember(photo) { mutableStateOf<MeterLabel?>(null) }
     LaunchedEffect(photo) {
         label = try {
-            recogniseMeter(context, photo)
+            recogniseMeter(photo)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -93,6 +92,7 @@ internal fun MeterCheck(
     photo: @Composable () -> Unit
 ) {
     var filled by rememberSaveable { mutableStateOf(false) }
+    var kwh by rememberSaveable { mutableStateOf("") }
     var serial by rememberSaveable { mutableStateOf("") }
     var pulses by rememberSaveable { mutableStateOf("") }
     var phases by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -100,6 +100,7 @@ internal fun MeterCheck(
     LaunchedEffect(label) {
         // Only once, so rotating or returning to the app does not undo the user's corrections.
         if (label != null && !filled) {
+            kwh = label.details.kwh?.toPlainString().orEmpty()
             serial = label.details.serial.orEmpty()
             pulses = label.details.impPerKwh?.toString().orEmpty()
             phases = label.details.phases
@@ -107,6 +108,7 @@ internal fun MeterCheck(
             filled = true
         }
     }
+    val kwhWrong = kwh.isNotBlank() && parseReading(kwh) == null
     val pulsesWrong = pulses.isNotBlank() && parsePulseRate(pulses) == null
 
     Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
@@ -123,6 +125,9 @@ internal fun MeterCheck(
                 BasicText(stringResource(note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
                 if (filled) {
                     Rule()
+                    Entry(stringResource(R.string.reading), kwh, { kwh = it }, KeyboardType.Decimal, kwhWrong)
+                    BasicText(stringResource(R.string.reading_check), Modifier.padding(vertical = 8.dp), Look.Note)
+                    Rule()
                     Entry(stringResource(R.string.meter_number), serial, { serial = it })
                     Entry(stringResource(R.string.pulses), pulses, { pulses = it }, KeyboardType.Number, pulsesWrong)
                     if (pulsesWrong) {
@@ -137,13 +142,13 @@ internal fun MeterCheck(
             }
         }
         Rule()
-        Actions(stringResource(R.string.save_meter), filled && !pulsesWrong, onRetake) {
+        Actions(stringResource(R.string.save_meter), filled && !pulsesWrong && !kwhWrong, onRetake) {
             onKeep(
                 meterRecord(
                     label,
                     MeterDetails(
                         serial.trim().uppercase().ifEmpty { null }, parsePulseRate(pulses), phases,
-                        make.trim().ifEmpty { null }
+                        make.trim().ifEmpty { null }, parseReading(kwh)
                     )
                 )
             )
@@ -152,12 +157,14 @@ internal fun MeterCheck(
 }
 
 @Composable
-private fun Entry(
+internal fun Entry(
     name: String,
     value: String,
     onChange: (String) -> Unit,
     keyboard: KeyboardType = KeyboardType.Text,
-    wrong: Boolean = false
+    wrong: Boolean = false,
+    blank: String = stringResource(R.string.not_read),
+    blankColor: Color = Look.Faded
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         BasicText(name, Modifier.weight(0.8f), Look.Body)
@@ -172,7 +179,7 @@ private fun Entry(
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, keyboardType = keyboard),
             decorationBox = { field ->
                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.CenterEnd) {
-                    if (value.isEmpty()) BasicText(stringResource(R.string.not_read), style = Look.Note)
+                    if (value.isEmpty()) BasicText(blank, style = Look.Note.copy(color = blankColor))
                     field()
                 }
             }
@@ -202,12 +209,18 @@ private fun Phases(value: Int?, onChange: (Int?) -> Unit) {
 }
 
 @Composable
-private fun Actions(keep: String, enabled: Boolean, onRetake: () -> Unit, onKeep: () -> Unit) {
+internal fun Actions(
+    keep: String,
+    enabled: Boolean,
+    onBack: () -> Unit,
+    back: String = stringResource(R.string.retake),
+    onKeep: () -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
-        TextButton(stringResource(R.string.retake), onRetake)
+        TextButton(back, onBack)
         BlockButton(keep, onKeep, enabled = enabled)
     }
 }
