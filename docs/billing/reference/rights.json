@@ -1,0 +1,64 @@
+{
+  "reviewed_on": "2026-12-18",
+  "production_enabled": false,
+  "timezone": "Asia/Kolkata",
+  "scope": "Residential nonpayment and confirmed prepaid credit exhaustion only. Apply sources in force on the event date.",
+  "required_evidence": ["licensee", "account", "event_time", "payment_mode_at_event", "cause", "applicable_rule_version"],
+  "decision": "Return unable to verify for missing evidence or unresolved overlaps. Exclude outages, safety, theft and voluntary cuts. Report possible discrepancies only.",
+  "restoration": "Evaluate central working hours and state deadlines separately from their own triggers. Record payment, credit, application and restoration timestamps.",
+  "postpaid_nonpayment": {
+    "sources": ["IN56", "IN9"],
+    "written_notice_minimum_clear_days": 15,
+    "check_service_and_default": true,
+    "protest_deposit": "lesser of claim and applicable monthly charges based on preceding six months' average paid, pending dispute",
+    "arrears_review_after_years_from_first_due": 2,
+    "arrears_exception": "continuously shown as recoverable arrears",
+    "restoration_max_working_hours_after_receipt_of_dues_and_charges": 6,
+    "UP": {
+      "sources": ["UP-CODE", "UP-13", "UP-SOP"],
+      "check_stay_and_noticed_cutoff": true,
+      "minimum_days_bill_dispatch_before_due": 15,
+      "sunday_or_public_holiday_due": "next working day",
+      "restoration_hours_from_complete_application_under_code": 24,
+      "check_payment_realisation": true
+    },
+    "MH": {
+      "sources": ["MH-CODE", "MH-AMD"],
+      "lt_minimum_days_bill_date_to_due": 21,
+      "sunday_or_public_holiday_due": "next day",
+      "separate_notice_required": true,
+      "digital_service_requires_delivery": true,
+      "restoration_if_disconnected_less_than_six_months": {
+        "urban_hours_from_qualifying_payment": 8,
+        "rural_hours_from_qualifying_payment": 24
+      }
+    }
+  },
+  "prepaid_exhaustion": {
+    "sources": ["IN9", "MH-CODE", "UP-SOP", "UP26"],
+    "apply_postpaid_notice_clock": false,
+    "resume_on_recharge": true,
+    "UP_restoration_hours_from_recharge": 2,
+    "MH_additional_grace_days": null
+  },
+  "UP_guidance_only": [
+    {
+      "sources": ["UP-APR"],
+      "faq_date": "2026-04-18",
+      "mode": "smart_prepaid",
+      "status": "historical",
+      "initial_grace_days": 30,
+      "subsequent_emergency_credit_days": 3,
+      "protected_local_window": ["18:00", "08:00"],
+      "protected_days": ["Sunday", "second Saturday", "public holidays"]
+    },
+    {
+      "sources": ["UP-MAY"],
+      "faq_date": "2026-05-27",
+      "mode": "smart_postpaid",
+      "status": "utility_guidance",
+      "protected_local_window": ["18:00", "08:00"],
+      "protected_days": ["Sunday", "second Saturday", "public or national holidays"]
+    }
+  ]
+}
