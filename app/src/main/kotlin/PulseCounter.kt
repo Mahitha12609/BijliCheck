@@ -1,0 +1,166 @@
+package bijlicheck.vision.pulse
+
+import java.util.Properties
+import kotlin.math.abs
+import kotlin.math.max
+
+/** Brightness (0 to 255) of a [side] by [side] grid of cells, row by row, for every video frame. */
+class Brightness(val side: Int, val timesUs: LongArray, val frames: List<ByteArray>)
+
+enum class Timing {
+    /** Evenly spaced from start to end, so a missed or extra blink is unlikely. */
+    STEADY,
+
+    /** Some blinks were found but their timing cannot vouch for the count. */
+    UNSURE,
+
+    NONE
+}
+
+/** [secondsPerPulse] runs from the first blink to the last, so it does not depend on when recording began. */
+data class PulseCount(
+    val pulses: Int,
+    val timing: Timing,
+    val seconds: Double,
+    val secondsPerPulse: Double? = null
+)
+
+private const val CANDIDATES = 12
+private const val REACH = 2 // Cells the light may wander from its usual place.
+private const val MIN_RISE = 10.0
+private const val LONGEST_PULSE_US = 400_000L // Display digits stay changed for longer than this.
+private const val LONGEST_GAP_US = 100_000L
+private const val LEVEL_US = 1_500_000L
+
+private class Light(val cell: Int, val rise: Double, val starts: List<Long>, val timing: Timing)
+
+/** Finds the blinking light in the grid and counts its blinks. */
+fun countPulses(video: Brightness): PulseCount {
+    val times = video.timesUs
+    if (times.size < 2) return PulseCount(0, Timing.NONE, 0.0)
+    val seconds = (times.last() - times.first()) / 1e6
+    val frameUs = median(DoubleArray(times.size - 1) { (times[it + 1] - times[it]).toDouble() })
+    val gaps = (1 until times.size).any { times[it] - times[it - 1] > max(LONGEST_GAP_US.toDouble(), 3 * frameUs) }
+
+    val (usual, brightest) = levels(video)
+    val rise = IntArray(usual.size) { brightest[it] - usual[it] }
+    val spots = mutableListOf<Int>()
+    for (cell in rise.indices.sortedByDescending { rise[it] }) {
+        if (rise[cell] < MIN_RISE || spots.size == CANDIDATES) break
+        if (spots.all { distance(it, cell, video.side) > 2 * REACH }) spots += cell
+    }
+
+    val lights = spots.mapNotNull { follow(video, usual, it, frameUs) }
+        .sortedWith(compareBy<Light> { it.timing }.thenByDescending { it.rise })
+    val light = lights.firstOrNull() ?: return PulseCount(0, Timing.NONE, seconds)
+
+    // Some meters have a second light for reactive energy. If it blinks differently, do not pick for the user.
+    val rival = lights.drop(1).any {
+        it.timing == Timing.STEADY && distance(it.cell, light.cell, video.side) > 4 * REACH &&
+            abs(it.starts.size - light.starts.size) > max(1.0, light.starts.size * 0.05)
+    }
+    val starts = light.starts
+    return PulseCount(
+        starts.size,
+        if (gaps || rival) Timing.UNSURE else light.timing,
+        seconds,
+        if (starts.size > 1) (starts.last() - starts.first()) / 1e6 / (starts.size - 1) else null
+    )
+}
+
+/** Each cell's median, and the third-brightest value it reached. */
+private fun levels(video: Brightness): Pair<IntArray, IntArray> {
+    val cells = video.side * video.side
+    val usual = IntArray(cells)
+    val brightest = IntArray(cells)
+    val histogram = IntArray(256)
+    for (cell in 0 until cells) {
+        histogram.fill(0)
+        for (frame in video.frames) histogram[frame[cell].toInt() and 255]++
+        var seen = 0
+        usual[cell] = histogram.indices.first { seen += histogram[it]; seen * 2 >= video.frames.size }
+        seen = 0
+        brightest[cell] = histogram.indices.reversed().first { seen += histogram[it]; seen >= minOf(3, video.frames.size) }
+    }
+    return usual to brightest
+}
+
+/** Counts short flashes around [cell], or returns null if it does not behave like a meter light. */
+private fun follow(video: Brightness, usual: IntArray, cell: Int, frameUs: Double): Light? {
+    val near = usual.indices.filter { distance(it, cell, video.side) <= REACH }.toIntArray()
+    // Comparing with a ring around the light cancels room flicker and exposure changes.
+    val around = usual.indices.filter { distance(it, cell, video.side) in REACH + 3..REACH + 4 }.toIntArray()
+    val ring = DoubleArray(around.size)
+    val raw = DoubleArray(video.frames.size) { index ->
+        val frame = video.frames[index]
+        fun change(c: Int) = (frame[c].toInt() and 255) - usual[c]
+        for (i in around.indices) ring[i] = change(around[i]).toDouble()
+        near.maxOf { change(it) } - median(ring)
+    }
+    val signal = aboveSurroundings(raw, video.timesUs)
+
+    val noise = max(1.0, 1.4826 * median(DoubleArray(signal.size) { abs(signal[it]) }))
+    val peak = signal.max()
+    val height = median(signal.filter { it > peak / 2 }.toDoubleArray())
+    if (height < max(MIN_RISE, 6 * noise)) return null
+
+    // A blink split over two frames is dimmer in both, so the bar is well below full height.
+    val on = max(0.35 * height, 4 * noise)
+    val starts = mutableListOf<Long>()
+    var tooLong = 0
+    var start = -1L
+    for (index in signal.indices) {
+        val time = video.timesUs[index]
+        if (start < 0 && signal[index] >= on) start = time
+        val ended = signal[index] < 0.6 * on
+        if (start >= 0 && (ended || index == signal.lastIndex)) {
+            if (time - start <= LONGEST_PULSE_US) starts += start else tooLong++
+            start = -1
+        }
+    }
+    if (starts.isEmpty() || tooLong > starts.size / 5) return null
+    val steady = tooLong == 0 && isSteady(starts, video.timesUs, frameUs)
+    return Light(cell, height, starts, if (steady) Timing.STEADY else Timing.UNSURE)
+}
+
+private fun isSteady(starts: List<Long>, times: LongArray, frameUs: Double): Boolean {
+    if (starts.size < 4) return false
+    val spaces = DoubleArray(starts.size - 1) { (starts[it + 1] - starts[it]).toDouble() }
+    val usual = median(spaces)
+    return usual >= 5 * frameUs && // Any faster and blinks could run together.
+        spaces.all { abs(it - usual) <= 0.25 * usual } &&
+        starts.first() - times.first() <= 1.5 * usual &&
+        times.last() - starts.last() <= 1.5 * usual
+}
+
+/**
+ * How far each value stands above both the level before it and the level after it. A blink does,
+ * while a display changing its digits, or slow drift in position or exposure, does not.
+ */
+private fun aboveSurroundings(raw: DoubleArray, times: LongArray): DoubleArray {
+    var from = 0
+    var to = 0
+    return DoubleArray(raw.size) { index ->
+        while (times[from] < times[index] - LEVEL_US) from++
+        while (to < raw.size && times[to] <= times[index] + LEVEL_US) to++
+        val before = if (index > from) median(raw.copyOfRange(from, index)) else null
+        val after = if (to > index + 1) median(raw.copyOfRange(index + 1, to)) else null
+        raw[index] - maxOf(before ?: after ?: raw[index], after ?: before ?: raw[index])
+    }
+}
+
+private fun distance(a: Int, b: Int, side: Int) = max(abs(a / side - b / side), abs(a % side - b % side))
+
+private fun median(values: DoubleArray): Double {
+    if (values.isEmpty()) return 0.0
+    values.sort()
+    return values[values.size / 2]
+}
+
+fun pulseRecord(count: PulseCount) = Properties().apply {
+    setProperty("pulses", count.pulses.toString())
+    setProperty("timing", count.timing.name)
+    setProperty("seconds", count.seconds.toString())
+    count.secondsPerPulse?.let { setProperty("secondsPerPulse", it.toString()) }
+    setProperty("method", "1") // Raise this when countPulses changes its results.
+}

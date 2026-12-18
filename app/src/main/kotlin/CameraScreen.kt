@@ -1,0 +1,308 @@
+package bijlicheck.vision.camera
+
+import android.util.Range
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.TorchState
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.camera.view.video.AudioConfig
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import bijlicheck.app.BlockButton
+import bijlicheck.app.Look
+import bijlicheck.app.R
+import bijlicheck.app.TextButton
+import java.io.File
+import java.io.IOException
+import java.util.Properties
+import java.util.concurrent.TimeUnit
+
+private const val LED_SECONDS = 60L
+
+@Composable
+fun CameraScreen() {
+    val context = LocalContext.current
+    val store = remember {
+        CaptureStore(File(context.cacheDir, "pending"), File(context.filesDir, "evidence"))
+    }
+    var mode by rememberSaveable { mutableStateOf(Mode.PHOTO) }
+    var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
+    fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+
+    val path = reviewing
+    if (path == null) {
+        Viewfinder(mode, { mode = it }, store, { reviewing = it.path }, ::say)
+    } else {
+        val file = File(path)
+        fun keep(record: Properties? = null) {
+            try {
+                store.keep(file, record)
+                say(R.string.saved)
+                reviewing = null
+            } catch (_: IOException) {
+                say(R.string.error_capture)
+            }
+        }
+        fun retake() {
+            file.delete()
+            reviewing = null
+        }
+        if (mode == Mode.PHOTO) PhotoReview(file, ::keep, ::retake) else VideoReview(file, ::keep, ::retake)
+    }
+}
+
+@Composable
+private fun Viewfinder(
+    mode: Mode,
+    onMode: (Mode) -> Unit,
+    store: CaptureStore,
+    onCaptured: (File) -> Unit,
+    onError: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val executor = ContextCompat.getMainExecutor(context)
+    val camera = CameraSelector.DEFAULT_BACK_CAMERA
+
+    var available by remember { mutableStateOf(true) }
+    var hasTorch by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var takingPhoto by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf<Recording?>(null) }
+    var seconds by remember { mutableLongStateOf(0) }
+
+    val controller = remember {
+        LifecycleCameraController(context).apply {
+            cameraSelector = camera
+            imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            // Frame rate matters more than resolution for counting pulses, and more phones reach 60 fps in HD.
+            videoCaptureQualitySelector =
+                QualitySelector.fromOrderedList(listOf(Quality.HD, Quality.FHD, Quality.SD))
+        }
+    }
+    val torch by controller.torchState.observeAsState(TorchState.OFF)
+
+    LaunchedEffect(mode) {
+        controller.setEnabledUseCases(
+            if (mode == Mode.PHOTO) CameraController.IMAGE_CAPTURE else CameraController.VIDEO_CAPTURE
+        )
+    }
+    LaunchedEffect(owner) {
+        val provider = ProcessCameraProvider.awaitInstance(context)
+        val info = camera.filter(provider.availableCameraInfos).firstOrNull()
+        available = info != null
+        if (info == null) return@LaunchedEffect
+        hasTorch = info.hasFlashUnit()
+        ledFrameRate(info.supportedFrameRateRanges.map { it.lower..it.upper })
+            ?.let { controller.videoCaptureTargetFrameRate = Range(it.first, it.last) }
+        controller.bindToLifecycle(owner)
+        ready = true
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            recording?.stop()
+            controller.unbind()
+        }
+    }
+
+    fun takePhoto() {
+        val file = store.newFile(Mode.PHOTO)
+        takingPhoto = true
+        controller.takePicture(
+            ImageCapture.OutputFileOptions.Builder(file).build(), executor,
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(results: ImageCapture.OutputFileResults) {
+                    takingPhoto = false
+                    onCaptured(file)
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    takingPhoto = false
+                    file.delete()
+                    onError(R.string.error_capture)
+                }
+            }
+        )
+    }
+
+    fun record() {
+        val file = store.newFile(Mode.LED)
+        val options = FileOutputOptions.Builder(file)
+            .setDurationLimitMillis(TimeUnit.SECONDS.toMillis(LED_SECONDS)).build()
+        seconds = 0
+        recording = controller.startRecording(options, AudioConfig.AUDIO_DISABLED, executor) { event ->
+            seconds = TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos)
+            if (event is VideoRecordEvent.Finalize) {
+                recording = null
+                if (isComplete(event.error)) {
+                    onCaptured(file)
+                } else {
+                    file.delete()
+                    onError(R.string.error_interrupted)
+                }
+            }
+        }
+    }
+
+    if (!available) {
+        Box(Modifier.fillMaxSize().padding(28.dp), Alignment.CenterStart) {
+            BasicText(stringResource(R.string.no_camera), style = Look.Title)
+        }
+        return
+    }
+    ViewfinderFrame(
+        mode, onMode,
+        busy = takingPhoto || !ready,
+        recordedSeconds = if (recording != null) seconds else null,
+        torchOn = if (hasTorch) torch == TorchState.ON else null,
+        onTorch = { controller.enableTorch(torch != TorchState.ON) },
+        onCapture = {
+            val active = recording
+            if (active != null) active.stop() else if (mode == Mode.LED) record() else takePhoto()
+        }
+    ) {
+        AndroidView(
+            factory = {
+                PreviewView(it).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    this.controller = controller
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            update = { it.keepScreenOn = recording != null }
+        )
+    }
+}
+
+/** [recordedSeconds] is null when not recording, [torchOn] when the phone has no light. */
+@Composable
+internal fun ViewfinderFrame(
+    mode: Mode,
+    onMode: (Mode) -> Unit,
+    busy: Boolean,
+    recordedSeconds: Long?,
+    torchOn: Boolean?,
+    onTorch: () -> Unit,
+    onCapture: () -> Unit,
+    preview: @Composable () -> Unit
+) {
+    val photo = mode == Mode.PHOTO
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(28.dp)) {
+            Tab(stringResource(R.string.mode_photo), photo, !busy && recordedSeconds == null) { onMode(Mode.PHOTO) }
+            Tab(stringResource(R.string.mode_led), !photo, !busy && recordedSeconds == null) { onMode(Mode.LED) }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink).clipToBounds(), Alignment.Center) {
+            preview()
+            Box((if (photo) Modifier.fillMaxSize().padding(26.dp) else Modifier.size(92.dp)).cornerMarks())
+        }
+        Column(Modifier.padding(20.dp, 14.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp)) {
+            BasicText(
+                stringResource(if (photo) R.string.hint_photo else R.string.hint_led),
+                Modifier.heightIn(min = 46.dp), Look.Body
+            )
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                if (recordedSeconds != null) {
+                    BasicText(
+                        stringResource(R.string.recorded, recordedSeconds, LED_SECONDS),
+                        style = Look.Digits.copy(color = Look.Lamp, fontSize = 24.sp)
+                    )
+                } else if (torchOn != null) {
+                    TextButton(stringResource(if (torchOn) R.string.torch_off else R.string.torch_on), onTorch)
+                } else {
+                    Spacer(Modifier)
+                }
+                BlockButton(
+                    stringResource(
+                        when {
+                            recordedSeconds != null -> R.string.stop
+                            photo -> R.string.take_photo
+                            else -> R.string.record
+                        }
+                    ),
+                    onCapture, enabled = !busy, color = if (recordedSeconds != null) Look.Lamp else Look.Ink
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tab(text: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 52.dp)
+            .clickable(enabled, role = Role.Tab, onClick = onClick)
+            .semantics { selected = chosen }
+            .drawBehind {
+                if (chosen) drawRect(Look.Ink, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
+            },
+        Alignment.Center
+    ) { BasicText(text, style = Look.Label.copy(color = if (chosen) Look.Ink else Look.Faded)) }
+}
+
+/** Four corner marks, so the frame does not cover what is being photographed. */
+private fun Modifier.cornerMarks() = drawBehind {
+    val arm = minOf(size.minDimension / 4, 30.dp.toPx())
+    for (x in listOf(0f, size.width)) for (y in listOf(0f, size.height)) {
+        val corner = Offset(x, y)
+        val inX = if (x == 0f) arm else -arm
+        val inY = if (y == 0f) arm else -arm
+        // The dark edge keeps the marks visible on a pale meter.
+        for ((color, width) in listOf(Look.Ink to 7.dp, Look.Lcd to 3.dp)) {
+            drawLine(color, corner, corner + Offset(inX, 0f), width.toPx(), StrokeCap.Square)
+            drawLine(color, corner, corner + Offset(0f, inY), width.toPx(), StrokeCap.Square)
+        }
+    }
+}
