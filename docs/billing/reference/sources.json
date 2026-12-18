@@ -1,0 +1,70 @@
+{
+  "UP26": {
+    "locator": "UPERC state DISCOM order 2 July 2026, pp. 62–63, 407–422",
+    "url": "https://www.uperc.org/App_File/UPPCLTariffOrder-pdf72202630151PM.pdf",
+    "sha256": "3a046bfa2e2fb0e76aa93dca2d1ecc602ef09a62ba72977fb8351b7a01ab8d95"
+  },
+  "UP-PRESS": {
+    "locator": "UPPCL FY 2026–27 public notice, pp. 1–2, 6",
+    "url": "https://uppcl.org/uploads/file-manager/general/2026/07/pT8ylQNvBFgDz6m5OjNKL96XZ4UxwM72eHdVvLq4.pdf",
+    "sha256": "ee64fa3fcd0b8b3529ddac5d441334d6000b78b59b71b4030c77b577739d8928"
+  },
+  "MH26": {
+    "locator": "MERC Case 75/2025, 25 March 2026 after remand, Table 8, section 26, operative order and Annexure II p. 95",
+    "url": "https://www.mahadiscom.in/wp-content/uploads/2026/07/Tariff-Order_Case-No.-75-of-2025-dated-25th-March-2026.pdf",
+    "sha256": "5b1111fa8a7d8f3c44669b649bb12ca9bf3f8a19b8cbac2aa274de51718cd9b3"
+  },
+  "MH-RATES": {
+    "locator": "MSEDCL extract, PDF p. 2 reproduces order p. 95",
+    "url": "https://www.mahadiscom.in/wp-content/uploads/2026/12/Rates-Order_75-of-2025_25032026.pdf",
+    "sha256": "f1efa012dbbb3f9ce9ac80beed4c5502fae2365d88a42695c2c99225a2df3be5"
+  },
+  "MH-BASE": {
+    "locator": "MERC Case 217/2024, 28 March 2025, para 7.13.59, pp. 724–729, 780–781",
+    "url": "https://www.mahadiscom.in/consumer/wp-content/uploads/2025/08/MSEDCL-MYT-Order_Case_no_217-of-2024.pdf",
+    "sha256": "934701e580059cdf7923aa066117364c413ace1bf7a3c0a599c05357a7558671"
+  },
+  "IN56": {
+    "locator": "Electricity Act 2003, section 56(1)–(2) and proviso. Read via India Code web copy",
+    "url": "https://www.indiacode.nic.in/bitstream/123456789/13653/1/a2003-36.pdf"
+  },
+  "IN9": {
+    "locator": "Electricity (Rights of Consumers) Rules 2020, rule 9(2)–(3)",
+    "url": "https://www.powermin.gov.in/static/uploads/2025/07/c24f6da0d598adc855087195fd462e4d.pdf",
+    "sha256": "e4bab2817cd85d05a5d8431a81d5e5f4a1ecff8bac7934cbb9fa2de2bfc1c091"
+  },
+  "UP-CODE": {
+    "locator": "UP Electricity Supply Code 2005 through amendment 12, clauses 4.36(a), 4.39, 6.1(g), 6.5, 6.10",
+    "url": "https://uperc.org/App_File/U-P-ElectricitySupplyCode2005upto12thAmendment-pdf323201825406PM.pdf",
+    "sha256": "02222bce7eb3694072507c1dd4262ecdacab81822813dafe82aa531f0dbfc25c"
+  },
+  "UP-13": {
+    "locator": "UPERC amendment 13 (2018), clauses 9.3 and 9.4 on signed electronic notices, records and deemed receipt",
+    "url": "https://www.uperc.org/App_File/13thAmendmentElectricitysupplycode2005-pdf810201861947PM.pdf",
+    "sha256": "c69e8d5a2debfbd7196d9039b996854c0ff6340d8c22b6877c25cf590b2c6af4"
+  },
+  "UP-SOP": {
+    "locator": "UPERC Standards of Performance 2019, SOP Regulation English.pdf pp. 19–20, regulation 16.11.1",
+    "url": "https://www.uperc.org/App_File/NotifiedSOP-rar216202160923PM.rar",
+    "sha256": "33ba239c61d3198f215bb71e829bc014d8735a478fd8dc3864a33c877ff64fbc"
+  },
+  "UP-APR": {
+    "locator": "UPPCL prepaid FAQ 18 April 2026 Q6. Historical indexed copy, direct URL returned 404",
+    "url": "https://uppcl.org/site/writereaddata/UploadNews/pdf/C_202604190121588908.pdf"
+  },
+  "UP-MAY": {
+    "locator": "UPPCL smart postpaid FAQ 27 May 2026 Q1–3, Q6–7, Q37. Mutable endpoint",
+    "url": "https://smartapplink.uppcl.org/faq.php",
+    "sha256": "32dcee56e6eb656207b5c2931c4ae83c040e46562ee7fa23ba00aa410f15ca55"
+  },
+  "MH-CODE": {
+    "locator": "MERC Supply Code 2021, 16.5.1–2, 16.5.10, 16.9.2, 17.3, Annexure II item 4",
+    "url": "https://merc.gov.in/wp-content/uploads/2022/07/Supply-Code-Regulations-2021-English.pdf",
+    "sha256": "8a158ef352db6217fe37eef866c62bc3d7f063d3151f93889419565583ebbb8e"
+  },
+  "MH-AMD": {
+    "locator": "MERC First Amendment 2024, English pp. 6–10, Annexure II item 1(ii)",
+    "url": "https://merc.gov.in/wp-content/uploads/2024/07/SOP-1st-amendment-Regulation-2024.pdf",
+    "sha256": "d745aad3f6a9a3e8e99a26290f3444d15768adb03591fb6a78898f983e2306aa"
+  }
+}

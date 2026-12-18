@@ -1,6 +1,6 @@
 # Billing implementation plan
 
-Status: specification and acceptance design only; no application functionality is implemented yet.
+The branch contains requirements and domestic reference data. Android integration is pending.
 
 ## Source and scope
 
@@ -81,5 +81,7 @@ Money requires exact decimal arithmetic or explicitly scaled integer amounts, ne
 ## Current progress
 
 - B01: requirements and synthetic acceptance design prepared; real sample collection remains outstanding.
-- B02–B13: not implemented or validated.
+- B02 covers FY 2026–27 domestic reference rates and nonpayment checks for UP state distributors and MSEDCL. [Tariffs](reference/tariffs.json) and [rights](reference/rights.json) cite [source IDs](reference/sources.json). Run `python docs/billing/reference/check.py` from the repo root for offline checks.
+- UP26 §12.1.2 requires publication evidence before assigning a start date. MH26 p. 95 lists ₹16.64/kWh for units 301–500 while energy and wheeling sum to ₹16.63. Hold affected totals pending clarification. Keep historical FAQs separate from binding rules.
+- B03–B13 remain open. The checks cover reference data only. Full bills still need period adjustments, applicable taxes, verified examples and integration.
 - No Android build exists in this checkout. Runtime success cannot yet be claimed.
