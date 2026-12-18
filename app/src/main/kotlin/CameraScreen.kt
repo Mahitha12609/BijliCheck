@@ -98,7 +98,7 @@ fun CameraScreen() {
             file.delete()
             reviewing = null
         }
-        if (mode == Mode.PHOTO) PhotoReview(file, ::keep, ::retake) else VideoReview(file, { keep() }, ::retake)
+        if (mode == Mode.PHOTO) PhotoReview(file, ::keep, ::retake) else VideoReview(file, ::keep, ::retake)
     }
 }
 

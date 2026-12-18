@@ -36,8 +36,23 @@
     <string name="make">Make</string>
     <string name="not_read">not read</string>
     <string name="save_meter">Save meter</string>
-    <string name="video_check">Can you see each blink clearly? If not, record it again from closer.</string>
     <string name="save_video">Save video</string>
     <string name="error_capture">Could not save that. Please try again.</string>
     <string name="error_interrupted">The recording was interrupted. Please record again.</string>
+    <string name="counting_title">Counting the blinks</string>
+    <string name="counting_note">The phone is watching your video. Nothing is uploaded.</string>
+    <string name="watched">Watched</string>
+    <string name="count_steady_title">Blinks counted</string>
+    <string name="count_steady_note">They came at an even pace from start to end.</string>
+    <string name="count_unsure_title">Count may be wrong</string>
+    <string name="count_unsure_note">The blinks were uneven, or too few to check. Keep the phone still and the same appliance running, then record again.</string>
+    <string name="count_none_title">No blinks found</string>
+    <string name="count_none_note">Was the light between the marks? With nothing switched on, it is normal for a meter not to blink.</string>
+    <string name="count_failed_title">Could not count</string>
+    <string name="count_failed_note">This video could not be read. Record it again, or save it as it is.</string>
+    <string name="blinks">Blinks</string>
+    <string name="recorded_for">Recorded for</string>
+    <string name="blink_every">One blink every</string>
+    <string name="seconds">%1$.0f s</string>
+    <string name="seconds_exact">%1$.2f s</string>
 </resources>

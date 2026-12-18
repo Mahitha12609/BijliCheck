@@ -35,8 +35,23 @@
     <string name="make">कंपनी</string>
     <string name="not_read">नहीं पढ़ा गया</string>
     <string name="save_meter">मीटर सेव करें</string>
-    <string name="video_check">क्या हर बार लाइट का टिमटिमाना साफ़ दिख रहा है? नहीं, तो पास से दोबारा रिकॉर्ड करें।</string>
     <string name="save_video">वीडियो सेव करें</string>
     <string name="error_capture">सेव नहीं हो सका। कृपया फिर कोशिश करें।</string>
     <string name="error_interrupted">रिकॉर्डिंग बीच में रुक गई। कृपया फिर से रिकॉर्ड करें।</string>
+    <string name="counting_title">लाइट का टिमटिमाना गिना जा रहा है</string>
+    <string name="counting_note">फ़ोन आपका वीडियो देख रहा है। कुछ भी अपलोड नहीं होता।</string>
+    <string name="watched">देखा गया</string>
+    <string name="count_steady_title">गिनती हो गई</string>
+    <string name="count_steady_note">लाइट शुरू से अंत तक बराबर अंतर पर टिमटिमाई।</string>
+    <string name="count_unsure_title">गिनती गलत हो सकती है</string>
+    <string name="count_unsure_note">लाइट बराबर अंतर पर नहीं टिमटिमाई, या बहुत कम बार टिमटिमाई। फ़ोन स्थिर रखें, वही उपकरण चालू रखें और दोबारा रिकॉर्ड करें।</string>
+    <string name="count_none_title">लाइट टिमटिमाती नहीं दिखी</string>
+    <string name="count_none_note">क्या लाइट निशानों के बीच थी? अगर कुछ भी चालू नहीं है, तो मीटर का न टिमटिमाना सामान्य है।</string>
+    <string name="count_failed_title">गिनती नहीं हो सकी</string>
+    <string name="count_failed_note">यह वीडियो पढ़ा नहीं जा सका। दोबारा रिकॉर्ड करें, या इसे ऐसे ही सेव करें।</string>
+    <string name="blinks">कितनी बार टिमटिमाई</string>
+    <string name="recorded_for">रिकॉर्डिंग</string>
+    <string name="blink_every">हर बार का अंतर</string>
+    <string name="seconds">%1$.0f से.</string>
+    <string name="seconds_exact">%1$.2f से.</string>
 </resources>

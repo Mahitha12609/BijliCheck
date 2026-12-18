@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
@@ -52,7 +53,14 @@ import bijlicheck.vision.meter.Subject
 import bijlicheck.vision.meter.meterRecord
 import bijlicheck.vision.meter.parsePulseRate
 import bijlicheck.vision.meter.recogniseMeter
+import bijlicheck.vision.pulse.PulseCount
+import bijlicheck.vision.pulse.Timing
+import bijlicheck.vision.pulse.countPulses
+import bijlicheck.vision.pulse.pulseRecord
+import bijlicheck.vision.pulse.readBrightness
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Properties
 import kotlin.coroutines.cancellation.CancellationException
@@ -204,22 +212,79 @@ private fun Actions(keep: String, enabled: Boolean, onRetake: () -> Unit, onKeep
     }
 }
 
+/** How far counting has got. [count] stays null if the video could not be read. */
+internal data class Counting(val progress: Float = 0f, val done: Boolean = false, val count: PulseCount? = null)
+
 @Composable
-fun VideoReview(video: File, onKeep: () -> Unit, onRetake: () -> Unit) {
+fun VideoReview(video: File, onKeep: (Properties?) -> Unit, onRetake: () -> Unit) {
     BackHandler(onBack = onRetake)
-    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink), Alignment.Center) {
-            AndroidView(factory = {
-                VideoView(it).apply {
-                    setOnPreparedListener { player ->
-                        player.isLooping = true
-                        start()
-                    }
-                    setVideoPath(video.path)
-                }
-            })
+    var counting by remember(video) { mutableStateOf(Counting()) }
+    LaunchedEffect(video) {
+        val count = try {
+            val brightness = readBrightness(video) { counting = Counting(it) }
+            withContext(Dispatchers.Default) { countPulses(brightness) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // The video can still be saved as evidence.
         }
-        BasicText(stringResource(R.string.video_check), Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp), Look.Body)
-        Actions(stringResource(R.string.save_video), true, onRetake, onKeep)
+        counting = Counting(1f, true, count)
     }
+    BlinkCheck(counting, onKeep, onRetake) {
+        AndroidView(factory = {
+            VideoView(it).apply {
+                setOnPreparedListener { player ->
+                    player.isLooping = true
+                    start()
+                }
+                setVideoPath(video.path)
+            }
+        })
+    }
+}
+
+@Composable
+internal fun BlinkCheck(
+    counting: Counting,
+    onKeep: (Properties?) -> Unit,
+    onRetake: () -> Unit,
+    video: @Composable () -> Unit
+) {
+    val count = counting.count
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink), Alignment.Center) { video() }
+        Column(Modifier.padding(20.dp, 18.dp, 20.dp, 20.dp)) {
+            val (title, note) = when {
+                !counting.done -> R.string.counting_title to R.string.counting_note
+                count == null -> R.string.count_failed_title to R.string.count_failed_note
+                count.timing == Timing.STEADY -> R.string.count_steady_title to R.string.count_steady_note
+                count.timing == Timing.UNSURE -> R.string.count_unsure_title to R.string.count_unsure_note
+                else -> R.string.count_none_title to R.string.count_none_note
+            }
+            val doubtful = counting.done && count?.timing != Timing.STEADY
+            BasicText(stringResource(title), style = Look.Title.copy(color = if (doubtful) Look.Lamp else Look.Ink))
+            BasicText(stringResource(note), Modifier.padding(top = 4.dp, bottom = 14.dp), Look.Body)
+            Rule()
+            if (!counting.done) {
+                Fact(stringResource(R.string.watched), "${(counting.progress * 100).toInt()}%")
+            } else if (count != null) {
+                Fact(stringResource(R.string.blinks), count.pulses.toString(), large = true)
+                Fact(stringResource(R.string.recorded_for), stringResource(R.string.seconds, count.seconds))
+                count.secondsPerPulse?.let {
+                    Fact(stringResource(R.string.blink_every), stringResource(R.string.seconds_exact, it))
+                }
+            }
+        }
+        Rule()
+        Actions(stringResource(R.string.save_video), counting.done, onRetake) { onKeep(count?.let(::pulseRecord)) }
+    }
+}
+
+@Composable
+private fun Fact(name: String, value: String, large: Boolean = false) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        BasicText(name, style = Look.Body)
+        BasicText(value, style = if (large) Look.Digits.copy(fontSize = 34.sp) else Look.Digits)
+    }
+    Rule()
 }
