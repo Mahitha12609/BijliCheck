@@ -5,25 +5,30 @@ import bijlicheck.billing.tariff.Issue
 
 enum class Language { ENGLISH, HINDI }
 
-fun Finding.explain(language: Language): String {
+/** Checks explained by a whole sentence. The others name two values to compare. */
+private val sentences = setOf(Check.CONFIRM_INPUT, Check.INVALID_INPUT, Check.METER, Check.BASIS,
+    Check.READING_GAP, Check.BREAKDOWN, Check.TARIFF)
+
+/** What was checked, without the values. */
+fun Finding.title(language: Language): String {
     fun t(en: String, hi: String) = if (language == Language.HINDI) hi else en
-    val label = when (check) {
-        Check.CONFIRM_INPUT -> return t("Review the extracted fields before checking.", "पहले निकाली गई जानकारी जाँचें।")
-        Check.INVALID_INPUT -> return t("Check dates, readings and multiplier.", "तारीखें, रीडिंग और गुणक जाँचें।")
-        Check.METER -> return t("Check account, meter and register identity.", "खाता, मीटर और रजिस्टर की पहचान जाँचें।")
+    return when (check) {
+        Check.CONFIRM_INPUT -> t("Review the extracted fields before checking.", "पहले निकाली गई जानकारी जाँचें।")
+        Check.INVALID_INPUT -> t("Check dates, readings and multiplier.", "तारीखें, रीडिंग और गुणक जाँचें।")
+        Check.METER -> t("Check account, meter and register identity.", "खाता, मीटर और रजिस्टर की पहचान जाँचें।")
         Check.LICENSEE -> t("Electricity provider", "बिजली कंपनी")
         Check.CATEGORY -> t("Tariff category", "टैरिफ श्रेणी")
-        Check.BASIS -> return t("Confirm actual readings before comparing usage.", "खपत की तुलना से पहले वास्तविक रीडिंग की पुष्टि करें।")
+        Check.BASIS -> t("Confirm actual readings before comparing usage.", "खपत की तुलना से पहले वास्तविक रीडिंग की पुष्टि करें।")
         Check.OPENING -> t("Opening reading", "शुरुआती रीडिंग")
         Check.CLOSING -> t("Closing reading", "अंतिम रीडिंग")
         Check.MULTIPLIER -> t("Meter multiplier", "मीटर गुणक")
-        Check.READING_GAP -> return t("Reading decreased. Check meter replacement or reset.", "रीडिंग घटी है। मीटर बदलने या रीसेट होने की जाँच करें।")
+        Check.READING_GAP -> t("Reading decreased. Check meter replacement or reset.", "रीडिंग घटी है। मीटर बदलने या रीसेट होने की जाँच करें।")
         Check.BILLED_UNITS -> t("Units from bill readings", "बिल की रीडिंग से यूनिट")
         Check.INDEPENDENT_UNITS -> t("Units from your readings", "आपकी रीडिंग से यूनिट")
-        Check.BREAKDOWN -> return t("Check missing items and rounding.", "छूटी हुई मदें और राउंडिंग जाँचें।")
+        Check.BREAKDOWN -> t("Check missing items and rounding.", "छूटी हुई मदें और राउंडिंग जाँचें।")
         Check.BILL_SUM -> t("Sum of printed charges", "बिल की मदों का जोड़")
         Check.NET -> t("Amount before rounding", "राउंडिंग से पहले राशि")
-        Check.TARIFF -> return when (issue) {
+        Check.TARIFF -> when (issue) {
             Issue.NON_MONTHLY_CYCLE -> t("This period needs a separate slab calculation.", "इस अवधि के लिए स्लैब की अलग गणना चाहिए।")
             Issue.UP_START_UNCONFIRMED -> t("UP tariff start date is unconfirmed.", "यूपी की दर लागू होने की तारीख की पुष्टि बाकी है।")
             Issue.MH_RATE_CONFLICT -> t("Published charges disagree for units 301–500.", "301–500 यूनिट की प्रकाशित दरों में अंतर है।")
@@ -62,6 +67,12 @@ fun Finding.explain(language: Language): String {
             null -> t("Charge", "शुल्क")
         }
     }
+}
+
+fun Finding.explain(language: Language): String {
+    fun t(en: String, hi: String) = if (language == Language.HINDI) hi else en
+    val label = title(language)
+    if (check in sentences) return label
     val unit = when (check) {
         Check.CHARGE, Check.NET, Check.BILL_SUM -> "₹"
         else -> ""

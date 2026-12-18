@@ -98,7 +98,11 @@ fun CameraScreen() {
             file.delete()
             reviewing = null
         }
-        if (mode == Mode.PHOTO) PhotoReview(file, ::keep, ::retake) else VideoReview(file, ::keep, ::retake)
+        when (mode) {
+            Mode.PHOTO -> PhotoReview(file, ::keep, ::retake)
+            Mode.BILL -> BillReview(file, store::readings, ::keep, ::retake)
+            Mode.LED -> VideoReview(file, ::keep, ::retake)
+        }
     }
 }
 
@@ -135,7 +139,7 @@ private fun Viewfinder(
 
     LaunchedEffect(mode) {
         controller.setEnabledUseCases(
-            if (mode == Mode.PHOTO) CameraController.IMAGE_CAPTURE else CameraController.VIDEO_CAPTURE
+            if (mode == Mode.LED) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE
         )
     }
     LaunchedEffect(owner) {
@@ -157,7 +161,7 @@ private fun Viewfinder(
     }
 
     fun takePhoto() {
-        val file = store.newFile(Mode.PHOTO)
+        val file = store.newFile(mode)
         takingPhoto = true
         controller.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(), executor,
@@ -237,11 +241,12 @@ internal fun ViewfinderFrame(
     onCapture: () -> Unit,
     preview: @Composable () -> Unit
 ) {
-    val photo = mode == Mode.PHOTO
+    val photo = mode != Mode.LED
     Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(28.dp)) {
-            Tab(stringResource(R.string.mode_photo), photo, !busy && recordedSeconds == null) { onMode(Mode.PHOTO) }
-            Tab(stringResource(R.string.mode_led), !photo, !busy && recordedSeconds == null) { onMode(Mode.LED) }
+            for ((each, name) in listOf(
+                Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill
+            )) Tab(stringResource(name), mode == each, !busy && recordedSeconds == null) { onMode(each) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink).clipToBounds(), Alignment.Center) {
             preview()
@@ -249,7 +254,13 @@ internal fun ViewfinderFrame(
         }
         Column(Modifier.padding(20.dp, 14.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp)) {
             BasicText(
-                stringResource(if (photo) R.string.hint_photo else R.string.hint_led),
+                stringResource(
+                    when (mode) {
+                        Mode.PHOTO -> R.string.hint_photo
+                        Mode.LED -> R.string.hint_led
+                        Mode.BILL -> R.string.hint_bill
+                    }
+                ),
                 Modifier.heightIn(min = 46.dp), Look.Body
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

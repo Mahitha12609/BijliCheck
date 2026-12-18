@@ -11,6 +11,9 @@ import android.media.MediaMuxer
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import bijlicheck.vision.bill.BillField
+import bijlicheck.vision.bill.Utility
+import bijlicheck.vision.bill.readBillPage
 import bijlicheck.vision.meter.MeterDetails
 import bijlicheck.vision.meter.MeterLabel
 import bijlicheck.vision.meter.Subject
@@ -18,6 +21,8 @@ import bijlicheck.vision.meter.recogniseMeter
 import bijlicheck.vision.pulse.Timing
 import bijlicheck.vision.pulse.countPulses
 import bijlicheck.vision.pulse.readBrightness
+import bijlicheck.vision.text.openPhoto
+import bijlicheck.vision.text.readText
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -79,6 +84,99 @@ class VisionOnPhoneTest {
         assertEquals(
             MeterLabel(Subject.METER, MeterDetails("12345678", 3200, 1, "Genus")),
             runBlocking { recogniseMeter(file) }
+        )
+    }
+
+    private fun photo(file: File, width: Int, height: Int, draw: (Canvas, Paint) -> Unit) {
+        val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(picture).apply { drawColor(Color.rgb(225, 222, 210)) }
+        draw(canvas, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    @Test
+    fun readsTheKwhDisplay() {
+        val lit = listOf("abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg")
+        for ((value, unit, expected) in listOf(
+            Triple("004827.3", "kWh", "4827.3"), Triple("12345.6", "kWh", "12345.6"), Triple("90817", "kWh", "90817"),
+            Triple("00231.4", "V", null)
+        )) for (slant in listOf(0f, -0.1f)) temporary("display.jpg") { file ->
+            photo(file, 3000, 2200) { canvas, paint ->
+                paint.textSize = 80f
+                canvas.drawText("GENUS", 200f, 200f, paint)
+                canvas.drawText("3200 imp/kWh   Cl 1.0   IS 16444", 200f, 1700f, paint)
+                canvas.drawText("Sr. No. 12345678", 200f, 1900f, paint)
+                paint.color = Color.rgb(165, 178, 140)
+                canvas.drawRect(400f, 450f, 2700f, 1250f, paint)
+                paint.color = Color.rgb(35, 42, 35)
+                paint.textSize = 110f
+                canvas.drawText(unit, 2430f, 1000f, paint)
+                canvas.translate(520f, 600f)
+                canvas.skew(slant, 0f)
+                var x = 0f
+                val (w, h, t, g) = listOf(180f, 400f, 36f, 10f)
+                fun bar(x0: Float, y0: Float, x1: Float, y1: Float) = canvas.drawRect(x + x0, y0, x + x1, y1, paint)
+                for (character in value) {
+                    if (character == '.') {
+                        bar(-46f, h - t, -12f, h)
+                        x += 20f
+                        continue
+                    }
+                    for (segment in lit[character.digitToInt()]) when (segment) {
+                        'a' -> bar(g, 0f, w - g, t)
+                        'd' -> bar(g, h - t, w - g, h)
+                        'g' -> bar(g, (h - t) / 2, w - g, (h + t) / 2)
+                        'f' -> bar(0f, g, t, h / 2 - g)
+                        'b' -> bar(w - t, g, w, h / 2 - g)
+                        'e' -> bar(0f, h / 2 + g, t, h - g)
+                        'c' -> bar(w - t, h / 2 + g, w, h - g)
+                    }
+                    x += w + 60f
+                }
+            }
+            val began = System.nanoTime()
+            val label = runBlocking { recogniseMeter(file) }
+            Log.i("BijliCheck", "$value $unit $slant read as ${label.details.kwh} in ${(System.nanoTime() - began) / 1_000_000} ms")
+            assertEquals("$value $unit", expected?.toBigDecimal(), label.details.kwh)
+            assertEquals("12345678", label.details.serial)
+        }
+    }
+
+    @Test
+    fun readsABill() = temporary("bill.jpg") { file ->
+        photo(file, 2200, 2600) { canvas, paint ->
+            paint.textSize = 46f
+            listOf(
+                listOf("MAHAVITARAN" to 120f, "Maharashtra State Electricity Distribution Co. Ltd." to 600f),
+                listOf("Consumer No: 170012345678" to 120f, "Bill Date: 03-10-2026" to 1300f),
+                listOf("Meter No: 07612345678" to 120f, "Due Date: 20-10-2026" to 1300f),
+                listOf("Sanctioned Load: 2 kW" to 120f, "Reading Status: Normal" to 1300f),
+                listOf("Previous Reading Date: 01-09-2026" to 120f, "Current Reading Date: 01-10-2026" to 1200f),
+                listOf("Current Reading" to 120f, "Previous Reading" to 700f, "MF" to 1300f, "Units Consumed" to 1600f),
+                listOf("1150" to 200f, "1000" to 800f, "1.00" to 1290f, "150" to 1700f),
+                listOf("Fixed Charges" to 120f, "130.00" to 1800f),
+                listOf("Energy Charges" to 120f, "936.00" to 1800f),
+                listOf("Wheeling Charges" to 120f, "150 @ 1.60" to 900f, "240.00" to 1800f),
+                listOf("Electricity Duty 16%" to 120f, "208.96" to 1800f),
+                listOf("Arrears" to 120f, "0.00" to 1840f),
+                listOf("Amount Payable" to 120f, "Rs. 1,510.00" to 1680f)
+            ).forEachIndexed { row, parts ->
+                for ((text, x) in parts) canvas.drawText(text, x, 200f + row * 150, paint)
+            }
+        }
+        val page = runBlocking { readBillPage(readText(openPhoto(file))) }
+        Log.i("BijliCheck", page.toString())
+        assertEquals(Utility.MSEDCL, page.utility)
+        assertEquals(true, page.actualReading)
+        assertEquals(
+            mapOf(
+                BillField.METER to "07612345678", BillField.LOAD to "2", BillField.FROM to "01-09-2026",
+                BillField.TO to "01-10-2026", BillField.CLOSING to "1150", BillField.OPENING to "1000",
+                BillField.MULTIPLIER to "1.00", BillField.UNITS to "150", BillField.FIXED to "130.00",
+                BillField.ENERGY to "936.00", BillField.WHEELING to "240.00", BillField.TAXES to "208.96",
+                BillField.ARREARS to "0.00", BillField.PAYABLE to "1510.00"
+            ),
+            page.values
         )
     }
 

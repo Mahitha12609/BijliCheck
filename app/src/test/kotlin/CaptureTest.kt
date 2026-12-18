@@ -1,6 +1,7 @@
 package bijlicheck.vision.camera
 
 import androidx.camera.video.VideoRecordEvent.Finalize
+import bijlicheck.vision.bill.OwnReading
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +13,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.FileAlreadyExistsException
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Properties
 
 class CaptureTest {
@@ -55,6 +57,23 @@ class CaptureTest {
             File(saved, "${second.nameWithoutExtension}.properties").reader().use { load(it) }
         }
         assertEquals("1234567", stored.getProperty("confirmed.serial"))
+    }
+
+    @Test
+    fun readingsComeFromConfirmedMeterPhotos() {
+        fun save(mode: Mode, time: String, vararg values: Pair<String, String>) = store.keep(
+            store.newFile(mode, Instant.parse(time)).apply { writeText("x") },
+            Properties().apply { values.forEach { (key, value) -> setProperty(key, value) } }
+        )
+        assertTrue(store.readings().isEmpty())
+        // 18:45 UTC is already the next day in India.
+        save(Mode.PHOTO, "2026-12-19T18:45:07.042Z", "confirmed.serial" to "1234567", "confirmed.kwh" to "4827.3")
+        save(Mode.PHOTO, "2026-12-20T10:00:00.000Z", "confirmed.serial" to "1234567", "read.kwh" to "9999")
+        save(Mode.BILL, "2026-12-21T10:00:00.000Z", "confirmed.serial" to "1234567", "confirmed.kwh" to "1")
+        File(saved, "meter-unknown.properties").writeText("confirmed.serial=1\nconfirmed.kwh=2")
+        assertEquals(
+            listOf(OwnReading("1234567", LocalDate.parse("2026-12-20"), "4827.3".toBigDecimal())), store.readings()
+        )
     }
 
     @Test
