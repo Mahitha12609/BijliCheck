@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">BijliCheck</string>
+    <string name="permission_reason">BijliCheck needs the camera to read your meter and count its light. Photos and videos stay on this phone.</string>
+    <string name="permission_allow">Allow camera</string>
+    <string name="permission_settings">Open settings</string>
+    <string name="no_camera">No usable back camera was found on this phone.</string>
+    <string name="mode_photo">Meter photo</string>
+    <string name="mode_led">LED video</string>
+    <string name="hint_photo">Fit the meter display inside the box. Tap to focus.</string>
+    <string name="hint_led">Keep the blinking light inside the box. Pinch to zoom and hold the phone still.</string>
+    <string name="torch_on">Turn light on</string>
+    <string name="torch_off">Turn light off</string>
+    <string name="take_photo">Take photo</string>
+    <string name="record">Record 1 minute</string>
+    <string name="stop">Stop (%1$d s)</string>
+    <string name="keep">Keep</string>
+    <string name="retake">Retake</string>
+    <string name="saved">Saved on this phone</string>
+    <string name="photo_review">Captured meter photo</string>
+    <string name="error_capture">Could not save that. Please try again.</string>
+    <string name="error_interrupted">The recording was interrupted. Please record again.</string>
+</resources>
