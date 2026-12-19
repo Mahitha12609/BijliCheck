@@ -166,7 +166,7 @@ class BillTest {
         val result = check(up)
         assertEquals(emptyList<Line>(), result.wrong)
         assertEquals(listOf<Any>(Charge.ENERGY), result.ask.checks())
-        assertTrue(Charge.FIXED in result.right.checks())
+        assertTrue(Charge.FIXED in result.unchecked.checks())
     }
 
     /** Laid out like the narrow printed bills of Andhra Pradesh, with the recogniser's usual slips. */
@@ -228,8 +228,9 @@ class BillTest {
         assertTrue(andhraEntry.ready)
         val result = check(andhraEntry)
         assertEquals(emptyList<Line>(), result.wrong + result.ask)
-        assertTrue(result.right.checks().containsAll(
-            listOf(Charge.ENERGY_LESS_SUBSIDY, Charge.FIXED, Charge.CUSTOMER, Check.BILLED_UNITS, Check.BILL_SUM)
+        assertTrue(result.right.checks().containsAll(listOf(Check.BILLED_UNITS, Check.BILL_SUM)))
+        assertTrue(result.unchecked.checks().containsAll(
+            listOf(Charge.ENERGY_LESS_SUBSIDY, Charge.FIXED, Charge.CUSTOMER)
         ))
         // The rates are not confirmed, so a difference is only a question.
         val high = check(andhraEntry.with(BillField.ENERGY to "1147.00", BillField.PAYABLE to "1177.75"))

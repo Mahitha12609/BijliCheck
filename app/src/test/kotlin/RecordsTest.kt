@@ -143,7 +143,7 @@ class RecordsTest {
     @Test
     fun followsOneMeterOnly() {
         val mine = listOf(reading("2026-11-03", 1160), reading("2026-11-04", 1165, null))
-        assertEquals(2, sameMeter(mine).size)
+        assertTrue(sameMeter(mine).isEmpty())
         val replaced = mine + reading("2026-11-05", 3, "NEW 123456")
         assertEquals(listOf(replaced.last()), sameMeter(replaced))
     }
@@ -195,11 +195,11 @@ class RecordsTest {
     }
 
     @Test
-    fun upHomesGetAnEstimateToo() {
+    fun provisionalRatesGiveUnitsOnly() {
         val up = bill.copy(utility = Utility.PVVNL, supply = Supply.VILLAGE)
         val plan = savings(listOf(heater), emptyList(), up, at("2026-12-19"))!!
-        assertEquals(SavingBasis.LAST_BILL, plan.basis)
-        same("115.5", plan.ranked.single().rupees)
+        assertEquals(SavingBasis.UNITS_ONLY, plan.basis)
+        assertNull(plan.ranked.single().rupees)
         // A lifeline connection needs a year of use to price, so only units are given.
         assertEquals(SavingBasis.UNITS_ONLY, savings(listOf(heater), emptyList(), up.copy(supply = Supply.LOW_INCOME), at("2026-12-19"))!!.basis)
     }
@@ -210,13 +210,52 @@ class RecordsTest {
             "07612345678", "3200", mainSwitch, Take("/x/led-1.mp4", off), "1000", "230", "230", "/x/appliance-1.jpg",
             load = Take("/x/led-2.mp4", PulseCount((60 / spacing).toInt(), Timing.STEADY, 60.0, spacing))
         )
-        save("test-20261105T100000000Z", testRecord(entry, null))
+        save("test-20261025T100000000Z", testRecord(entry, null))
         return records.tests().single()
     }
 
     @Test
+    fun mismatchedOrMissingSerialNeverPricesReadings() {
+        val now = at("2026-11-12")
+        for (other in listOf("B", null, "  ", "N/A")) {
+            val readings = listOf(reading("2026-11-10", 100, other), reading("2026-11-12", 110, other))
+            assertNull(homeUsage(readings, bill, now).ahead?.money)
+            assertEquals(SavingBasis.UNITS_ONLY, savings(listOf(heater), readings, bill, now)!!.basis)
+        }
+        val noSerial = bill.copy(text = bill.text - BillField.METER)
+        val readings = listOf(reading("2026-11-10", 100), reading("2026-11-12", 110))
+        assertNull(homeUsage(readings, noSerial, now).ahead?.money)
+    }
+
+    @Test
+    fun billEvidenceRequiresMatchingSerialAndPeriod() {
+        val test = testOf(1600.0, PulseCount(0, Timing.NONE, 60.0), true)
+        fun included(item: SavedTest, entry: BillEntry = bill) =
+            points(SavedBill("b", entry), emptyList(), listOf(item), Language.ENGLISH).any { it.aboutMeter }
+        assertTrue(included(test))
+        assertFalse(included(test.copy(serial = "B")))
+        assertFalse(included(test.copy(serial = null)))
+        assertFalse(included(test.copy(at = at("2026-11-05"))))
+        assertFalse(included(test, bill.copy(text = bill.text - BillField.METER)))
+    }
+
+    @Test
+    fun legacyUnqualifiedBaselineDoesNotBecomeComplaintEvidence() {
+        save("test-20261025T100000000Z", Properties().apply {
+            setProperty("off.result", "BLINKING")
+            setProperty("off.mainSwitch", "true")
+            setProperty("serial", "07612345678")
+            setProperty("load.verdict", "HIGH")
+        })
+        val saved = records.tests().single()
+        assertNull(saved.verdict)
+        assertEquals(bijlicheck.vision.truth.Off.UNREADABLE, saved.off)
+        assertTrue(points(null, emptyList(), listOf(saved), Language.ENGLISH).isEmpty())
+    }
+
+    @Test
     fun writesALetterInBothLanguages() {
-        val test = testOf(1600.0, PulseCount(5, Timing.UNSURE, 60.0, 11.0), true)
+        val test = testOf(1600.0, PulseCount(5, Timing.STEADY, 60.0, 11.0), true)
         val photos = listOf(reading("2026-11-05", 1100))
         for (language in Language.entries) {
             val all = points(SavedBill("bill-1", bill), photos, listOf(test), language)
@@ -237,14 +276,14 @@ class RecordsTest {
             assertTrue("17001" in draft("a", "b", "c", "", "17001", language, emptyList(), emptyMap()).preview())
         }
         val meterOnly = write(points(null, emptyList(), listOf(test), Language.ENGLISH), null, "123", Language.ENGLISH)
-        assertTrue("test" in meterOnly.subject && "Meter number: 123" in meterOnly.body && "bill" !in meterOnly.request)
+        assertTrue("test" in meterOnly.subject && "Meter number: 07612345678" in meterOnly.body && "bill" !in meterOnly.request)
     }
 
     @Test
     fun aGoodTestIsNotAComplaint() {
         assertTrue(points(null, emptyList(), listOf(testOf(1000.0, PulseCount(0, Timing.NONE, 60.0), true)), Language.ENGLISH).isEmpty())
         // Something left on at home is not the meter's fault.
-        assertTrue(points(null, emptyList(), listOf(testOf(1000.0, PulseCount(5, Timing.UNSURE, 60.0), false)), Language.ENGLISH).isEmpty())
+        assertTrue(points(null, emptyList(), listOf(testOf(1000.0, PulseCount(5, Timing.STEADY, 60.0), false)), Language.ENGLISH).isEmpty())
         assertNotNull(records.tests().single().verdict)
     }
 }

@@ -63,13 +63,12 @@ private val WEEK: Duration = Duration.ofDays(7)
 private val MONTH_DAYS = 30.toBigDecimal()
 
 /** Things the app cannot know ahead of a bill. They are left out of an estimate, which is labelled as such. */
-private val NOT_IN_ESTIMATE = NO_RECORD + setOf(Issue.NEED_TOD_DATA, Issue.UP_START_UNCONFIRMED, Issue.AP_RATES_UNCONFIRMED, Issue.MH_RATE_CONFLICT)
+private val NOT_IN_ESTIMATE = NO_RECORD + Issue.NEED_TOD_DATA
 
 /** The last photographed meter only, as a replaced or a neighbour's meter would not make one history. */
 internal fun sameMeter(readings: List<MeterReading>): List<MeterReading> {
-    val last = readings.lastOrNull { it.serial != null }?.serial ?: return readings
-    val only = readings.mapNotNull { it.serial }.map(::plainSerial).distinct().size == 1
-    return readings.filter { if (it.serial == null) only else plainSerial(it.serial) == plainSerial(last) }
+    val last = readings.lastOrNull { !it.leftOut }?.serial.meterKey() ?: return emptyList()
+    return readings.filter { it.serial.meterKey() == last }
 }
 
 private fun history(readings: List<MeterReading>, bill: BillEntry?, now: Instant): History {
@@ -106,7 +105,11 @@ private fun BillEntry.dearerAbove(start: LocalDate): List<Int> =
         .filter { (a, b) -> b.unitRate > a.unitRate }.mapNotNull { (_, b) -> b.slabStartExclusiveKWh }
 
 fun homeUsage(all: List<MeterReading>, bill: BillEntry?, now: Instant): HomeUsage {
-    val shown = sameMeter(all.sortedBy { it.at })
+    return usageForMeter(sameMeter(all.sortedBy { it.at }), bill, now)
+}
+
+private fun usageForMeter(shown: List<MeterReading>, candidate: BillEntry?, now: Instant): HomeUsage {
+    val bill = candidate?.takeIf { it.meterKey != null && it.meterKey == shown.lastOrNull()?.serial.meterKey() }
     val used = shown.filter { !it.leftOut }
     val history = history(used, bill, now)
     val byEnd = history.intervals.associateBy { it.end }
@@ -153,6 +156,12 @@ data class Savings(val basis: SavingBasis, val days: Int, val ranked: List<Savin
  */
 fun savings(appliances: List<HomeAppliance>, all: List<MeterReading>, bill: BillEntry?, now: Instant): Savings? {
     if (appliances.isEmpty()) return null
+    val readings = sameMeter(all.sortedBy { it.at })
+    val matched = bill?.takeIf { it.meterKey != null && (all.isEmpty() || it.meterKey == readings.lastOrNull()?.serial.meterKey()) }
+    return savingsForMeter(appliances, readings, matched, now)
+}
+
+private fun savingsForMeter(appliances: List<HomeAppliance>, all: List<MeterReading>, bill: BillEntry?, now: Instant): Savings {
     bill?.let { restOfMonth(appliances, all, it, now) }?.let { return it }
 
     fun HomeAppliance.month(hours: BigDecimal) = watts.movePointLeft(3) * hours * MONTH_DAYS
@@ -180,7 +189,7 @@ fun savings(appliances: List<HomeAppliance>, all: List<MeterReading>, bill: Bill
 private fun List<Saving>.ranked() = sortedWith(compareByDescending<Saving> { it.rupees }.thenByDescending { it.units })
 
 private fun restOfMonth(appliances: List<HomeAppliance>, all: List<MeterReading>, bill: BillEntry, now: Instant): Savings? {
-    val history = history(sameMeter(all.sortedBy { it.at }).filter { !it.leftOut }, bill, now)
+    val history = history(all.filter { !it.leftOut }, bill, now)
     if (history.intervals.any { it.gap != null }) return null
     val start = cycleStart(bill, now.indiaDate())
     val inputs = appliances.mapIndexed { n, it ->

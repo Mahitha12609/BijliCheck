@@ -5,6 +5,8 @@ import bijlicheck.vision.bill.BillEntry
 import bijlicheck.vision.bill.BillField
 import bijlicheck.vision.bill.OwnReading
 import bijlicheck.vision.bill.Supply
+import bijlicheck.vision.bill.plainSerial
+import bijlicheck.vision.pulse.Timing
 import bijlicheck.vision.bill.Utility
 import bijlicheck.vision.truth.Off
 import bijlicheck.vision.truth.Verdict
@@ -34,6 +36,20 @@ fun Instant.indiaDate(): LocalDate = atZone(INDIA).toLocalDate()
 data class MeterReading(val id: String, val serial: String?, val at: Instant, val kwh: BigDecimal, val leftOut: Boolean = false)
 
 data class SavedBill(val id: String, val entry: BillEntry)
+
+// An absent serial must never compare equal to another absent serial.
+internal fun String?.meterKey(): String? = plainSerial(orEmpty()).takeUnless {
+    it in setOf("", "NA", "NONE", "UNKNOWN", "NOTGIVEN", "NULL")
+}
+
+internal val BillEntry.meterKey get() = text[BillField.METER].meterKey()
+
+internal fun SavedTest.belongsTo(bill: BillEntry): Boolean {
+    val key = bill.meterKey ?: return false
+    val from = bill.date(BillField.FROM) ?: return false
+    val to = bill.date(BillField.TO) ?: return false
+    return serial.meterKey() == key && at.indiaDate() in from..to
+}
 
 data class SavedTest(
     val id: String, val at: Instant, val serial: String?, val impPerKwh: Int?,
@@ -91,12 +107,16 @@ class SavedRecords(private val folder: File) {
 
     fun tests(): List<SavedTest> = records("test") { id, at, record ->
         fun whole(name: String) = record.decimal(name)?.toInt()
+        // Older records never stored whether the baseline was uncertain. Keep the files,
+        // but do not turn those results into fresh evidence without a repeat test.
+        val timing = record.getProperty("off.timing")
+        val reliable = timing == Timing.STEADY.name || (timing == Timing.NONE.name && whole("off.pulses") == 0)
         SavedTest(
             id, at, record.getProperty("serial"), whole("impPerKwh"),
-            record.getProperty("off.video"), Off.entries.find { it.name == record.getProperty("off.result") },
+            record.getProperty("off.video"), if (reliable) Off.entries.find { it.name == record.getProperty("off.result") } else Off.UNREADABLE,
             record.flag("off.mainSwitch") == true, whole("off.pulses"), whole("off.seconds"),
             record.getProperty("load.video"), record.getProperty("load.label"),
-            Verdict.entries.find { it.name == record.getProperty("load.verdict") },
+            Verdict.entries.find { reliable && it.name == record.getProperty("load.verdict") },
             record.getProperty("load.watts"), whole("load.meteredWatts"), whole("load.highWatts")
         )
     }.reversed()

@@ -22,6 +22,7 @@ import bijlicheck.billing.xray.Evidence
 import bijlicheck.billing.xray.Finding
 import bijlicheck.billing.xray.Meter
 import bijlicheck.billing.xray.Status
+import bijlicheck.vision.records.meterKey
 import java.io.Serializable
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -188,7 +189,7 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
             finding.status == Status.DIFFERENCE -> wrong.add(line)
             finding.status == Status.MATCH -> right.add(line)
             difference == null -> unchecked.add(line)
-            difference.abs() < PAISA -> right.add(line)
+            difference.abs() < PAISA -> unchecked.add(line)
             else -> ask.add(line)
         }
     }
@@ -225,7 +226,7 @@ private fun compareWithOwn(
     entry: BillEntry, from: LocalDate, to: LocalDate, units: BigDecimal, own: List<OwnReading>,
     wrong: MutableList<Line>, ask: MutableList<Line>, right: MutableList<Line>, unchecked: MutableList<Line>
 ) {
-    val readings = own.filter { plainSerial(it.serial) == serial(entry) && serial(entry).isNotEmpty() }
+    val readings = own.filter { entry.meterKey != null && it.serial.meterKey() == entry.meterKey }
     val daily = units.divide(ChronoUnit.DAYS.between(from, to).toBigDecimal(), 3, RoundingMode.UP)
     var compared = false
     for ((field, date) in listOf(BillField.OPENING to from, BillField.CLOSING to to)) {
