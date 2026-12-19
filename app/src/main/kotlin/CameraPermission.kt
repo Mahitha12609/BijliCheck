@@ -8,9 +8,14 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.BasicText
@@ -20,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -29,9 +35,9 @@ import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
 import bijlicheck.app.R
 
-/** Shows [content] once the camera is allowed, and explains why it is needed until then. */
+/** Shows [content] once the camera is allowed. Until then the [gallery] still works. */
 @Composable
-fun CameraPermission(content: @Composable () -> Unit) {
+internal fun CameraPermission(heading: @Composable () -> Unit, gallery: @Composable () -> Unit, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     fun allowed() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -53,9 +59,7 @@ fun CameraPermission(content: @Composable () -> Unit) {
         content()
         return
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), Arrangement.Bottom) {
-        BasicText(stringResource(R.string.permission_title), style = Look.Title)
-        BasicText(stringResource(R.string.permission_reason), Modifier.padding(top = 8.dp, bottom = 28.dp), Look.Body)
+    WithoutCamera(heading, R.string.permission_title, R.string.permission_reason, gallery) {
         BlockButton(
             stringResource(if (blocked) R.string.permission_settings else R.string.permission_allow),
             onClick = {
@@ -68,5 +72,25 @@ fun CameraPermission(content: @Composable () -> Unit) {
                 }
             }
         )
+    }
+}
+
+@Composable
+internal fun WithoutCamera(
+    heading: @Composable () -> Unit,
+    @StringRes title: Int,
+    @StringRes reason: Int,
+    gallery: @Composable () -> Unit,
+    button: @Composable () -> Unit = {}
+) {
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().padding(horizontal = 20.dp)) {
+        heading()
+        Spacer(Modifier.weight(1f))
+        BasicText(stringResource(title), style = Look.Title)
+        BasicText(stringResource(reason), Modifier.padding(top = 8.dp, bottom = 20.dp), Look.Body)
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            gallery()
+            button()
+        }
     }
 }

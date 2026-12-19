@@ -31,13 +31,14 @@ class CaptureStore(private val pending: File, private val saved: File) {
 
     /**
      * Never overwrites an existing capture. Throws IOException if saving fails, leaving the pending file.
-     * [record] is stored beside the capture under the same name.
+     * [record] is stored beside the capture under the same name. [at] renames a gallery photo to when it was taken.
      */
-    fun keep(file: File, record: Properties? = null): File {
+    fun keep(file: File, record: Properties? = null, at: Instant? = null): File {
         Files.createDirectories(saved.toPath())
-        val target = File(saved, file.name)
+        val name = if (at == null) file.name else "${file.name.substringBefore('-')}-${STAMP.format(at)}.${file.extension}"
+        val target = File(saved, name)
         if (target.exists()) throw FileAlreadyExistsException(target.path)
-        val notes = File(saved, "${file.nameWithoutExtension}.properties")
+        val notes = File(saved, "${target.nameWithoutExtension}.properties")
         try {
             record?.let { notes.bufferedWriter().use { out -> it.store(out, null) } }
             return Files.move(file.toPath(), target.toPath()).toFile()
@@ -58,7 +59,9 @@ class CaptureStore(private val pending: File, private val saved: File) {
             if (file.exists() || !target.exists()) Files.move(file.toPath(), target.toPath())
         }
         // Written last, so a record never names a file that is missing.
-        val notes = File(saved, "test-${STAMP.format(at)}.properties")
+        // Gallery films can be judged twice, and the earlier test must stay.
+        val notes = generateSequence(at) { it.plusMillis(1) }.map { File(saved, "test-${STAMP.format(it)}.properties") }
+            .first { !it.exists() }
         try {
             notes.bufferedWriter().use { record.store(it, null) }
         } catch (e: IOException) {

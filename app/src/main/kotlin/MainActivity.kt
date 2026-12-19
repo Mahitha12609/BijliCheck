@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import bijlicheck.vision.camera.CameraPermission
 import bijlicheck.vision.camera.CameraScreen
 
 class MainActivity : ComponentActivity() {
@@ -20,7 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
         setContent {
             Box(Modifier.fillMaxSize().background(Look.Casing)) {
-                CameraPermission { CameraScreen() }
+                CameraScreen()
             }
         }
     }

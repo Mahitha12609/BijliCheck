@@ -68,6 +68,8 @@ import bijlicheck.app.TextButton
 import bijlicheck.vision.records.ownReadings
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
+import java.time.Instant
 import java.util.Properties
 import java.util.concurrent.TimeUnit
 
@@ -81,27 +83,30 @@ fun CameraScreen() {
     }
     // Null stands for the records, which need no camera.
     var mode by rememberSaveable { mutableStateOf<Mode?>(Mode.PHOTO) }
-    var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewing by rememberSaveable { mutableStateOf<Shot?>(null) }
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
-    val path = reviewing
+    val shot = reviewing
     val capture = mode
     if (capture == null) {
         Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say)
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
-    } else if (path == null) {
+    } else if (shot == null) {
         Viewfinder(
             capture, if (mode == Mode.BILL) R.string.hint_bill else R.string.hint_photo,
-            { enabled -> ModeTabs(mode, enabled) { mode = it } }, store, { reviewing = it.path }, ::say
+            { enabled -> ModeTabs(mode, enabled) { mode = it } }, store, { reviewing = it }, ::say
         )
     } else {
-        val file = File(path)
-        fun keep(record: Properties) {
+        val file = File(shot.path)
+        fun keep(record: Properties, at: Instant?) {
+            if (shot.gallery) record.setProperty("photo.from", "gallery")
             try {
-                store.keep(file, record)
+                store.keep(file, record, at)
                 say(R.string.saved)
                 reviewing = null
+            } catch (_: FileAlreadyExistsException) {
+                say(R.string.already_saved)
             } catch (_: IOException) {
                 say(R.string.error_capture)
             }
@@ -110,16 +115,51 @@ fun CameraScreen() {
             file.delete()
             reviewing = null
         }
-        if (mode == Mode.BILL) BillReview(file, { ownReadings(store.records.readings()) }, ::keep, ::retake) else PhotoReview(file, ::keep, ::retake)
+        if (mode == Mode.BILL) {
+            BillReview(shot, { ownReadings(store.records.readings()) }, { keep(it, null) }, ::retake)
+        } else {
+            PhotoReview(shot, ::keep, ::retake)
+        }
     }
 }
 
-/** [heading] is told whether the camera is free, so nobody can leave in the middle of a recording. */
+/**
+ * Films, photographs or takes one from the gallery. [heading] is told whether the camera is free, so nobody can leave
+ * in the middle of a recording.
+ */
 @Composable
 internal fun Viewfinder(
     mode: Mode,
     @StringRes hint: Int,
     heading: @Composable (Boolean) -> Unit,
+    store: CaptureStore,
+    onCaptured: (Shot) -> Unit,
+    onError: (Int) -> Unit
+) {
+    val gallery = rememberGallery(mode, store, onCaptured, onError)
+    CameraPermission({ heading(!gallery.busy) }, { GalleryButton(mode, gallery) }) {
+        LiveCamera(mode, hint, heading, gallery, store, { onCaptured(Shot(it.path, at = Instant.now())) }, onError)
+    }
+}
+
+@Composable
+internal fun GalleryButton(mode: Mode, gallery: Gallery) = TextButton(
+    stringResource(
+        when {
+            gallery.busy -> R.string.gallery_copying
+            mode == Mode.LED -> R.string.gallery_video
+            else -> R.string.gallery_photo
+        }
+    ),
+    gallery.open
+)
+
+@Composable
+private fun LiveCamera(
+    mode: Mode,
+    @StringRes hint: Int,
+    heading: @Composable (Boolean) -> Unit,
+    gallery: Gallery,
     store: CaptureStore,
     onCaptured: (File) -> Unit,
     onError: (Int) -> Unit
@@ -210,21 +250,20 @@ internal fun Viewfinder(
     }
 
     if (!available) {
-        Box(Modifier.fillMaxSize().padding(28.dp), Alignment.CenterStart) {
-            BasicText(stringResource(R.string.no_camera), style = Look.Title)
-        }
+        WithoutCamera({ heading(!gallery.busy) }, R.string.no_camera, R.string.no_camera_note, { GalleryButton(mode, gallery) })
         return
     }
     ViewfinderFrame(
         mode, hint, heading,
-        busy = takingPhoto || !ready,
+        busy = takingPhoto || !ready || gallery.busy,
         recordedSeconds = if (recording != null) seconds else null,
         torchOn = if (hasTorch) torch == TorchState.ON else null,
         onTorch = { controller.enableTorch(torch != TorchState.ON) },
         onCapture = {
             val active = recording
             if (active != null) active.stop() else if (mode == Mode.LED) record() else takePhoto()
-        }
+        },
+        gallery = { GalleryButton(mode, gallery) }
     ) {
         AndroidView(
             factory = {
@@ -250,6 +289,7 @@ internal fun ViewfinderFrame(
     torchOn: Boolean?,
     onTorch: () -> Unit,
     onCapture: () -> Unit,
+    gallery: @Composable () -> Unit,
     preview: @Composable () -> Unit
 ) {
     val photo = mode != Mode.LED
@@ -261,6 +301,8 @@ internal fun ViewfinderFrame(
         }
         Column(Modifier.padding(20.dp, 14.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp)) {
             BasicText(stringResource(hint), Modifier.heightIn(min = 46.dp), Look.Body)
+            // Stays in place while recording, so the picture does not jump.
+            Box(Modifier.heightIn(min = 48.dp), Alignment.CenterStart) { if (recordedSeconds == null) gallery() }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 if (recordedSeconds != null) {
                     BasicText(

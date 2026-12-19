@@ -1,14 +1,41 @@
 package bijlicheck.vision.truth
 
+import bijlicheck.vision.camera.onDay
+import bijlicheck.vision.camera.pastDay
 import bijlicheck.vision.meter.parsePulseRate
 import bijlicheck.vision.pulse.PulseCount
 import bijlicheck.vision.pulse.Timing
+import bijlicheck.vision.records.indiaDate
 import java.io.Serializable
+import java.time.Instant
+import java.time.LocalDate
 import java.util.Properties
 import kotlin.math.roundToInt
 
-/** One filmed minute. [count] is null if the video could not be read. */
-data class Take(val video: String, val count: PulseCount?) : Serializable
+/**
+ * One filmed minute. [count] is null if the video could not be read. [filmed] is null if a gallery film does not
+ * say when it was made. The user then types the [day].
+ */
+data class Take(
+    val video: String, val count: PulseCount?, val gallery: Boolean = false, val filmed: Instant? = null, val day: String = ""
+) : Serializable {
+    fun date(now: Instant = Instant.now()): LocalDate? = filmed?.indiaDate() ?: pastDay(day, now)
+    val undated get() = gallery && date() == null
+}
+
+/** The voltage, and whatever was left on, can change from one day to the next. */
+fun differentDays(entry: TestEntry): Boolean {
+    val (off, load) = listOf(entry.off ?: return false, entry.load ?: return false)
+    // Only gallery films are checked, so a test filmed here just before midnight still counts.
+    return (off.gallery || load.gallery) && off.date()?.let { day -> load.date()?.let { it != day } } == true
+}
+
+/** When the test was filmed, which for gallery films is not when it is saved. */
+fun testTime(entry: TestEntry, now: Instant = Instant.now()): Instant {
+    val last = entry.load ?: entry.off
+    if (last?.gallery != true) return now
+    return last.filmed ?: last.date(now)?.let { onDay(it, now) } ?: now
+}
 
 data class Place(val latitude: Double, val longitude: Double, val metres: Int) : Serializable
 
@@ -136,11 +163,17 @@ fun testRecord(entry: TestEntry, place: Place?) = Properties().apply {
         value?.let { setProperty(name, it.toString()) }
     }
     fun name(path: String?) = path?.substringAfterLast('/')?.substringAfterLast('\\')
+    fun source(film: String, take: Take?) {
+        if (take?.gallery != true) return
+        put("$film.from", "gallery")
+        put("$film.dateFrom", if (take.filmed != null) "file" else "user")
+    }
     put("method", 1) // Raise this when judge changes its results.
     put("serial", entry.serial)
     put("impPerKwh", entry.impPerKwh)
     put("off.video", name(entry.off?.video))
     put("off.mainSwitch", entry.mainSwitch)
+    source("off", entry.off)
     entry.off?.count?.let { count ->
         put("off.result", checkOff(count))
         put("off.pulses", count.pulses)
@@ -150,6 +183,7 @@ fun testRecord(entry: TestEntry, place: Place?) = Properties().apply {
     if (load != null) {
         put("load.video", name(load.video))
         put("load.label", name(entry.label))
+        source("load", load)
         put("load.read.watts", entry.read?.watts?.let(::showRange))
         put("load.read.volts", entry.read?.volts?.let(::showRange))
         put("load.watts", entry.power?.let(::showRange))

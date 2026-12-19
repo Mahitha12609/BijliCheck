@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">BijliCheck</string>
     <string name="permission_title">Camera needed</string>
-    <string name="permission_reason">It is used to read your meter and count its blinking light. Photos and videos stay on this phone.</string>
+    <string name="permission_reason">It is used to read your meter and count its blinking light. Photos and videos stay on this phone. You can also choose them from your gallery.</string>
     <string name="permission_allow">Allow camera</string>
     <string name="permission_settings">Open settings</string>
     <string name="no_camera">No usable back camera was found on this phone.</string>
@@ -46,7 +46,7 @@
     <string name="count_unsure_title">Count may be wrong</string>
     <string name="count_unsure_note">The blinks were uneven, or too few to check. Keep the phone still and the same appliance running, then film again.</string>
     <string name="count_none_title">No blinks found</string>
-    <string name="count_none_note">Was the appliance on, and the light between the marks?</string>
+    <string name="count_none_note">Was the appliance on, and the light near the middle of the picture?</string>
     <string name="count_failed_title">Could not count</string>
     <string name="count_failed_note">This video could not be read. Please film it again.</string>
     <string name="blinks">Blinks</string>
@@ -287,4 +287,21 @@
     <string name="ladder">1. Call 1912 with your reference number.\n2. Go to the electricity company\'s office.\n3. Write to its consumer grievance forum.\n4. Write to the Electricity Ombudsman.</string>
     <string name="ladder_note">Time limits differ by state. Ask the office for theirs.</string>
     <string name="usage_doubtful">One reading does not fit the others. Tap the wrong one below and leave it out.</string>
+    <string name="gallery_photo">Choose from gallery</string>
+    <string name="gallery_video">Choose video from gallery</string>
+    <string name="gallery_copying">Opening…</string>
+    <string name="gallery_failed">Could not open that file. Please try again.</string>
+    <string name="gallery_unreadable">This phone cannot read that file. Choose another.</string>
+    <string name="film_long">That video is over 2 minutes. Trim it, or choose a shorter one.</string>
+    <string name="film_speed">That is a slow motion or time-lapse video. Choose one filmed at normal speed.</string>
+    <string name="choose_again">Choose again</string>
+    <string name="already_saved">You have already saved this photo.</string>
+    <string name="photo_day">Photo taken on</string>
+    <string name="photo_day_note">The photo does not say when it was taken. Your use is worked out from this date.</string>
+    <string name="film_day">Filmed on</string>
+    <string name="film_day_note">The video does not say when it was filmed.</string>
+    <string name="day_wrong">Write it as dd-mm-yyyy, not later than today.</string>
+    <string name="different_days">The two videos are from different days. Use two from the same day, as the voltage changes.</string>
+    <string name="no_camera_note">You can still use photos and videos from your gallery.</string>
+    <string name="test_gallery">Videos already in your gallery work too. They must be at normal speed, with the light in view and the phone kept still.</string>
 </resources>

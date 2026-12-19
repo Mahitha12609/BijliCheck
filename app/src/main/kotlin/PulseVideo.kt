@@ -1,5 +1,6 @@
 package bijlicheck.vision.pulse
 
+import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.Image
 import android.media.MediaCodec
@@ -12,16 +13,24 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-private const val GRID = 36
+/** [cells] to a side cover the [searched] part of the frame's shorter side. */
+private class Grid(val cells: Int, val searched: Double)
 
-/** Part of the frame's shorter side to search. The guide marks cover about half of this. */
-private const val SEARCHED = 0.45
+/** The guide marks cover about half of this. */
+private val MIDDLE = Grid(36, 0.45)
+
+/** Gallery films had no marks to aim with. The cells are as small, so the light stands out just as well. */
+private val WIDE = Grid(72, 0.9)
 private const val WAIT_US = 10_000L
 private const val STALLED_NS = 5_000_000_000L
 
-/** Decodes [video] on the phone. [onProgress] gets 0 to 1 from a background thread. Throws if it cannot be read. */
-suspend fun readBrightness(video: File, onProgress: (Float) -> Unit = {}): Brightness =
+/**
+ * Decodes [video] on the phone. [wide] searches nearly the whole width, not just the middle.
+ * [onProgress] gets 0 to 1 from a background thread. Throws if it cannot be read.
+ */
+suspend fun readBrightness(video: File, wide: Boolean = false, onProgress: (Float) -> Unit = {}): Brightness =
     withContext(Dispatchers.Default) {
+        val grid = if (wide) WIDE else MIDDLE
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -66,14 +75,14 @@ suspend fun readBrightness(video: File, onProgress: (Float) -> Unit = {}): Brigh
                 lastOutput = System.nanoTime()
                 if (info.size > 0) {
                     val image = decoder.getOutputImage(output) ?: throw IOException("Unsupported video format")
-                    frames += image.use(::cells)
+                    frames += image.use { cells(it, grid) }
                     times += info.presentationTimeUs
                     if (length > 0) onProgress((info.presentationTimeUs.toFloat() / length).coerceIn(0f, 1f))
                 }
                 decoder.releaseOutputBuffer(output, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
-            Brightness(GRID, times.toLongArray(), frames)
+            Brightness(grid.cells, times.toLongArray(), frames)
         } finally {
             codec?.release()
             extractor.release()
@@ -81,29 +90,34 @@ suspend fun readBrightness(video: File, onProgress: (Float) -> Unit = {}): Brigh
     }
 
 /** Averages the middle of the frame into cells. Redness is added because most meter lights are red. */
-private fun cells(image: Image): ByteArray {
+private fun cells(image: Image, grid: Grid): ByteArray {
+    // Some HDR films come out with two bytes to a value, which would be read as noise.
+    if (image.format != ImageFormat.YUV_420_888) throw IOException("Unsupported picture format ${image.format}")
     val crop: Rect = image.cropRect
-    val size = (minOf(crop.width(), crop.height()) * SEARCHED / GRID).toInt().coerceAtLeast(2) / 2 * 2
-    val left = (crop.centerX() - size * GRID / 2) / 2 * 2
-    val top = (crop.centerY() - size * GRID / 2) / 2 * 2
-    val light = sums(image.planes[0], left, top, size)
-    val red = sums(image.planes[2], left / 2, top / 2, size / 2)
-    return ByteArray(GRID * GRID) {
+    val side = grid.cells
+    val shorter = minOf(crop.width(), crop.height())
+    val size = (shorter * grid.searched / side).toInt().coerceAtLeast(2) / 2 * 2
+    if (size * side > shorter) throw IOException("Video too small")
+    val left = (crop.centerX() - size * side / 2) / 2 * 2
+    val top = (crop.centerY() - size * side / 2) / 2 * 2
+    val light = sums(image.planes[0], left, top, size, side)
+    val red = sums(image.planes[2], left / 2, top / 2, size / 2, side)
+    return ByteArray(side * side) {
         val redness = red[it] / (size * size / 4) - 128
         (light[it] / (size * size) + redness.coerceAtLeast(0)).coerceAtMost(255).toByte()
     }
 }
 
-private fun sums(plane: Image.Plane, left: Int, top: Int, size: Int): IntArray {
-    val sums = IntArray(GRID * GRID)
+private fun sums(plane: Image.Plane, left: Int, top: Int, size: Int, side: Int): IntArray {
+    val sums = IntArray(side * side)
     val step = plane.pixelStride
-    val row = ByteArray((size * GRID - 1) * step + 1)
+    val row = ByteArray((size * side - 1) * step + 1)
     val buffer = plane.buffer.duplicate()
-    for (y in 0 until size * GRID) {
+    for (y in 0 until size * side) {
         buffer.position((top + y) * plane.rowStride + left * step)
         buffer.get(row)
-        val line = y / size * GRID
-        for (x in 0 until size * GRID) sums[line + x / size] += row[x * step].toInt() and 255
+        val line = y / size * side
+        for (x in 0 until size * side) sums[line + x / size] += row[x * step].toInt() and 255
     }
     return sums
 }

@@ -4,10 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.ExifInterface
 import android.media.MediaCodec
 import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -19,6 +21,9 @@ import bijlicheck.billing.xray.Language
 import bijlicheck.vision.bill.BillField
 import bijlicheck.vision.bill.Utility
 import bijlicheck.vision.bill.readBillPage
+import bijlicheck.vision.camera.CaptureStore
+import bijlicheck.vision.camera.Mode
+import bijlicheck.vision.camera.bringIn
 import bijlicheck.vision.camera.picture
 import bijlicheck.vision.meter.MeterDetails
 import bijlicheck.vision.meter.MeterLabel
@@ -46,6 +51,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -228,6 +235,60 @@ class VisionOnPhoneTest {
         assertTrue(height > 400)
     }
 
+    private fun bring(file: File, mode: Mode) = temporaryStore { store -> runBlocking { bringIn(context, Uri.fromFile(file), mode, store) } }
+
+    private fun <T> temporaryStore(test: (CaptureStore) -> T): T {
+        val folder = File(context.cacheDir, "gallery-test")
+        try {
+            return test(CaptureStore(File(folder, "pending"), File(folder, "saved")))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    /** Filmed without guide marks, so the light is far to one side. */
+    @Test
+    fun countsAGalleryFilm() = temporary("chosen.mp4") { file ->
+        val starts = generateSequence(0.4) { it + 0.9 }.takeWhile { it < 19.8 }.toList()
+        film(file, seconds = 20, right = 270, down = 240) { t -> starts.any { t >= it && t < it + 0.05 } }
+        temporaryStore { store ->
+            val shot = runBlocking { bringIn(context, Uri.fromFile(file), Mode.LED, store) }
+            assertTrue(file.exists() && shot.gallery)
+            assertEquals(file.length(), File(shot.path).length())
+            Log.i("BijliCheck", "film made ${shot.at}")
+            assertTrue(Duration.between(shot.at!!, Instant.now()).abs() < Duration.ofMinutes(5))
+            val began = System.nanoTime()
+            val count = countPulses(runBlocking { readBrightness(File(shot.path), wide = true) })
+            Log.i("BijliCheck", "gallery $count in ${(System.nanoTime() - began) / 1_000_000} ms")
+            assertEquals(starts.size, count.pulses)
+            assertEquals(Timing.STEADY, count.timing)
+            assertEquals(0.9, count.secondsPerPulse!!, 0.009)
+            assertEquals(Timing.NONE, countPulses(runBlocking { readBrightness(File(shot.path)) }).timing)
+        }
+    }
+
+    @Test
+    fun datesAGalleryPhoto() = temporary("chosen.jpg") { file ->
+        photo(file, 800, 600) { _, _ -> }
+        val plain = bring(file, Mode.PHOTO)
+        assertTrue(plain.gallery && plain.at == null)
+        ExifInterface(file.path).apply {
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:11:05 10:00:00")
+            saveAttributes()
+        }
+        assertEquals(Instant.parse("2026-11-05T04:30:00Z"), bring(file, Mode.PHOTO).at)
+    }
+
+    @Test
+    fun refusesGalleryFilesItCannotRead() = temporary("chosen.bin") { file ->
+        file.writeText("neither")
+        for (mode in listOf(Mode.PHOTO, Mode.LED)) temporaryStore { store ->
+            assertThrows(IOException::class.java) { runBlocking { bringIn(context, Uri.fromFile(file), mode, store) } }
+            // Nothing half copied is left behind.
+            assertTrue(File(context.cacheDir, "gallery-test").walk().none { it.isFile })
+        }
+    }
+
     @Test
     fun readsABill() = temporary("bill.jpg") { file ->
         photo(file, 2200, 2600) { canvas, paint ->
@@ -266,8 +327,8 @@ class VisionOnPhoneTest {
         )
     }
 
-    /** Records 720p at 60 fps with a small red light, slightly off centre, that follows [lit]. */
-    private fun film(file: File, seconds: Int, lit: (Double) -> Boolean) {
+    /** Records 720p at 60 fps with a small red light, [right] and [down] from the centre, that follows [lit]. */
+    private fun film(file: File, seconds: Int, right: Int = 40, down: Int = -30, lit: (Double) -> Boolean) {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
@@ -293,7 +354,7 @@ class VisionOnPhoneTest {
                         val on = lit(frame.toDouble() / FPS)
                         val image = encoder.getInputImage(input)!!
                         image.planes.forEachIndexed { index, plane ->
-                            paint(plane.buffer, plane.rowStride, plane.pixelStride, index, on)
+                            paint(plane.buffer, plane.rowStride, plane.pixelStride, index, on, right, down)
                         }
                         encoder.queueInputBuffer(input, 0, WIDTH * HEIGHT * 3 / 2, time, 0)
                     }
@@ -317,7 +378,7 @@ class VisionOnPhoneTest {
         muxer.release()
     }
 
-    private fun paint(buffer: ByteBuffer, rowStride: Int, step: Int, plane: Int, on: Boolean) {
+    private fun paint(buffer: ByteBuffer, rowStride: Int, step: Int, plane: Int, on: Boolean, right: Int, down: Int) {
         val scale = if (plane == 0) 1 else 2
         val (dark, light) = listOf(70 to 190, 128 to 100, 128 to 200)[plane]
         // Whole rows are safe even when the two colour planes share memory, as both are 128 here.
@@ -327,8 +388,8 @@ class VisionOnPhoneTest {
             buffer.put(row)
         }
         if (!on) return
-        val centreX = (WIDTH / 2 + 40) / scale
-        val centreY = (HEIGHT / 2 - 30) / scale
+        val centreX = (WIDTH / 2 + right) / scale
+        val centreY = (HEIGHT / 2 + down) / scale
         val radius = 10 / scale
         for (y in -radius..radius) for (x in -radius..radius) {
             if (x * x + y * y <= radius * radius) {

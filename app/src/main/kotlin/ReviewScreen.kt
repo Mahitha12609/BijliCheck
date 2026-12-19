@@ -47,6 +47,7 @@ import bijlicheck.app.Look
 import bijlicheck.app.R
 import bijlicheck.app.Rule
 import bijlicheck.app.TextButton
+import bijlicheck.vision.bill.showDate
 import bijlicheck.vision.meter.MeterDetails
 import bijlicheck.vision.meter.MeterLabel
 import bijlicheck.vision.meter.Subject
@@ -57,18 +58,24 @@ import bijlicheck.vision.meter.recogniseMeter
 import bijlicheck.vision.pulse.PulseCount
 import bijlicheck.vision.pulse.countPulses
 import bijlicheck.vision.pulse.readBrightness
+import bijlicheck.vision.records.indiaDate
 import bijlicheck.vision.truth.Load
+import bijlicheck.vision.truth.Take
+import bijlicheck.vision.truth.TestEntry
 import bijlicheck.vision.truth.checkLoad
+import bijlicheck.vision.truth.differentDays
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Instant
 import java.util.Properties
 import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
-fun PhotoReview(photo: File, onKeep: (Properties) -> Unit, onRetake: () -> Unit) {
+fun PhotoReview(shot: Shot, onKeep: (Properties, Instant?) -> Unit, onRetake: () -> Unit) {
     BackHandler(onBack = onRetake)
+    val photo = File(shot.path)
     var label by remember(photo) { mutableStateOf<MeterLabel?>(null) }
     LaunchedEffect(photo) {
         label = try {
@@ -79,7 +86,7 @@ fun PhotoReview(photo: File, onKeep: (Properties) -> Unit, onRetake: () -> Unit)
             MeterLabel(Subject.UNCLEAR) // The user can still fill in the details by hand.
         }
     }
-    MeterCheck(label, onKeep, onRetake) {
+    MeterCheck(label, shot, onKeep, onRetake) {
         AsyncImage(photo, stringResource(R.string.photo_review), Modifier.fillMaxSize())
     }
 }
@@ -88,7 +95,8 @@ fun PhotoReview(photo: File, onKeep: (Properties) -> Unit, onRetake: () -> Unit)
 @Composable
 internal fun MeterCheck(
     label: MeterLabel?,
-    onKeep: (Properties) -> Unit,
+    shot: Shot,
+    onKeep: (Properties, Instant?) -> Unit,
     onRetake: () -> Unit,
     photo: @Composable () -> Unit
 ) {
@@ -98,6 +106,9 @@ internal fun MeterCheck(
     var pulses by rememberSaveable { mutableStateOf("") }
     var phases by rememberSaveable { mutableStateOf<Int?>(null) }
     var make by rememberSaveable { mutableStateOf("") }
+    var day by rememberSaveable { mutableStateOf("") }
+    val undated = shot.gallery && shot.at == null
+    val typedDay = pastDay(day, Instant.now())
     LaunchedEffect(label) {
         // Only once, so rotating or returning to the app does not undo the user's corrections.
         if (label != null && !filled) {
@@ -126,6 +137,11 @@ internal fun MeterCheck(
                 BasicText(stringResource(note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
                 if (filled) {
                     Rule()
+                    if (undated) {
+                        DayEntry(R.string.photo_day, R.string.photo_day_note, day) { day = it }
+                    } else if (shot.gallery) {
+                        Fact(stringResource(R.string.photo_day), showDate(shot.at!!.indiaDate()))
+                    }
                     Entry(stringResource(R.string.reading), kwh, { kwh = it }, KeyboardType.Decimal, kwhWrong)
                     BasicText(stringResource(R.string.reading_check), Modifier.padding(vertical = 8.dp), Look.Note)
                     Rule()
@@ -143,18 +159,37 @@ internal fun MeterCheck(
             }
         }
         Rule()
-        Actions(stringResource(R.string.save_meter), filled && !pulsesWrong && !kwhWrong, onRetake) {
-            onKeep(
-                meterRecord(
-                    label,
-                    MeterDetails(
-                        serial.trim().uppercase().ifEmpty { null }, parsePulseRate(pulses), phases,
-                        make.trim().ifEmpty { null }, parseReading(kwh)
-                    )
+        Actions(
+            stringResource(R.string.save_meter), filled && !pulsesWrong && !kwhWrong && (!undated || typedDay != null), onRetake,
+            stringResource(again(shot.gallery))
+        ) {
+            val record = meterRecord(
+                label,
+                MeterDetails(
+                    serial.trim().uppercase().ifEmpty { null }, parsePulseRate(pulses), phases,
+                    make.trim().ifEmpty { null }, parseReading(kwh)
                 )
             )
+            if (shot.gallery) record.setProperty("photo.dateFrom", if (undated) "user" else "file")
+            // A photo taken here is already named by its time.
+            onKeep(record, if (shot.gallery) shot.at ?: typedDay?.let { onDay(it, Instant.now()) } else null)
         }
     }
+}
+
+@StringRes
+internal fun again(gallery: Boolean) = if (gallery) R.string.choose_again else R.string.retake
+
+/** Asks for the day when a gallery file does not give it. */
+@Composable
+internal fun DayEntry(@StringRes name: Int, @StringRes note: Int, day: String, onChange: (String) -> Unit) {
+    val wrong = day.isNotBlank() && pastDay(day, Instant.now()) == null
+    Entry(stringResource(name), day, onChange, wrong = wrong, blank = stringResource(R.string.date_form), blankColor = Look.Lamp)
+    BasicText(
+        stringResource(if (wrong) R.string.day_wrong else note), Modifier.padding(vertical = 8.dp),
+        Look.Note.copy(color = if (wrong) Look.Lamp else Look.Faded)
+    )
+    Rule()
 }
 
 @Composable
@@ -233,6 +268,7 @@ internal data class Counting(val progress: Float = 0f, val done: Boolean = false
 @Composable
 internal fun VideoReview(
     video: File,
+    wide: Boolean,
     known: PulseCount?,
     onCounted: (PulseCount) -> Unit,
     screen: @Composable (Counting, @Composable () -> Unit) -> Unit
@@ -241,7 +277,7 @@ internal fun VideoReview(
     LaunchedEffect(video) {
         if (known != null) return@LaunchedEffect
         val count = try {
-            val brightness = readBrightness(video) { counting = Counting(it) }
+            val brightness = readBrightness(video, wide) { counting = Counting(it) }
             withContext(Dispatchers.Default) { countPulses(brightness) }
         } catch (e: CancellationException) {
             throw e
@@ -266,7 +302,16 @@ internal fun VideoReview(
 
 /** The film with the appliance running. */
 @Composable
-internal fun LoadCheck(counting: Counting, onRetake: () -> Unit, onNext: () -> Unit, video: @Composable () -> Unit) {
+internal fun LoadCheck(
+    counting: Counting,
+    entry: TestEntry,
+    onDay: (String) -> Unit,
+    onRetake: () -> Unit,
+    onNext: () -> Unit,
+    video: @Composable () -> Unit
+) {
+    val take = entry.load
+    val apart = differentDays(entry)
     val load = if (counting.done) checkLoad(counting.count) else null
     val (title, note) = when (load) {
         null -> R.string.counting_title to R.string.counting_note
@@ -278,8 +323,21 @@ internal fun LoadCheck(counting: Counting, onRetake: () -> Unit, onNext: () -> U
     }
     BlinkCheck(
         counting, title, stringResource(note), load != null && load != Load.GOOD, stringResource(R.string.see_result),
-        load == Load.GOOD, onNext, onRetake, video = video
+        load == Load.GOOD && take?.undated != true && !apart, onNext, onRetake, take?.gallery == true,
+        extra = {
+            FilmDay(take, onDay)
+            if (apart) Problem(R.string.different_days)
+        },
+        video = video
     )
+}
+
+/** Nothing for films recorded here. */
+@Composable
+internal fun FilmDay(take: Take?, onDay: (String) -> Unit) {
+    if (take?.gallery != true) return
+    if (take.filmed == null) DayEntry(R.string.film_day, R.string.film_day_note, take.day, onDay)
+    else Fact(stringResource(R.string.film_day), showDate(take.filmed.indiaDate()))
 }
 
 @Composable
@@ -292,6 +350,7 @@ internal fun BlinkCheck(
     canGoOn: Boolean,
     onNext: () -> Unit,
     onRetake: () -> Unit,
+    gallery: Boolean = false,
     extra: @Composable () -> Unit = {},
     video: @Composable () -> Unit
 ) {
@@ -315,7 +374,7 @@ internal fun BlinkCheck(
             extra()
         }
         Rule()
-        Actions(next, canGoOn, onRetake, onKeep = onNext)
+        Actions(next, canGoOn, onRetake, stringResource(again(gallery)), onNext)
     }
 }
 

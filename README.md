@@ -19,6 +19,13 @@ Films are up to one minute long, without sound, at the fastest steady frame rate
 
 The app counts the blinks in each film. It finds the light near the middle of the picture, compares it with its surroundings in every frame, and reports a count as sure only if the blinks are evenly spaced throughout. Very fast blinking, gaps in the video, or two lights blinking at different rates are reported as unsure.
 
+Every photo and video can also be chosen from the gallery, so the app works without a camera or camera permission. It uses Android's own picker, which hands over only the file the user taps, and works on a copy. `Gallery.kt` handles what is different about these files:
+
+- A meter photo is filed under the day it was taken, read from the photo. Forwarded and edited photos often lose their date, so the user is then asked for it. The same goes for test videos, and both videos of a test must be from the same day.
+- Videos over two minutes are refused, and so are slow motion and time-lapse ones that say so in the file. One that has lost those details cannot be detected.
+- The light is searched for across nearly the whole width of the video, as it was filmed without guide marks.
+- The saved record notes that the file came from the gallery and whether its date came from the file or the user.
+
 **Meter photo** reads the printed label with ML Kit's bundled text model and suggests the meter number, pulse rate, phase and make. The user checks these before saving. A `.properties` file beside the photo keeps both the suggested and the confirmed values.
 
 The kWh number on the display is read by `SegmentDisplay.kt`, because text models misread seven-segment digits and drop the decimal point. It fills in a number only if every digit is clear and a kWh sign is beside it. Otherwise the line stays blank for the user to type.
@@ -31,6 +38,6 @@ The kWh number on the display is read by `SegmentDisplay.kt`, because text model
 - **Save units** ranks what running an appliance less would save. It uses the forecast for this billing month if there is one, then the last bill, and otherwise counts units only. Rupees are before taxes and fuel charges, which the app cannot know ahead of a bill.
 - **Complaint letter** collects what did not match on a saved bill, and meter tests that came out high or kept blinking with the main switch off. The user picks the points, edits the English or Hindi letter, and chooses the photos. The bill photo starts unticked because it shows a name and address. The letter can be printed, saved as a PDF or sent as text through another app. The app never sends it by itself. A reference number and follow-up date can be kept with it.
 
-The app reads photos the user takes and nothing else: no messages, notifications or other personal records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
+The app reads the photos and videos the user takes or chooses, and nothing else: no messages, notifications or other personal records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
 
 The app has no internet permission, and ML Kit's usage reporting is removed in the manifest.

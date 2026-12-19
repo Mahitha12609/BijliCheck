@@ -37,6 +37,7 @@ import bijlicheck.app.Look
 import bijlicheck.app.R
 import bijlicheck.app.Rule
 import bijlicheck.app.TextButton
+import bijlicheck.vision.bill.showDate
 import bijlicheck.vision.text.openPhoto
 import bijlicheck.vision.text.readText
 import bijlicheck.vision.truth.ApplianceLabel
@@ -51,6 +52,7 @@ import bijlicheck.vision.truth.mostPower
 import bijlicheck.vision.truth.readApplianceLabel
 import bijlicheck.vision.truth.showRange
 import bijlicheck.vision.truth.testRecord
+import bijlicheck.vision.truth.testTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,7 +82,7 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
     fun save() {
         val files = listOfNotNull(entry.off?.video, entry.label.takeIf { entry.load != null }, entry.load?.video).map(::File)
         try {
-            store.keepTest(files, testRecord(entry, place))
+            store.keepTest(files, testRecord(entry, place), testTime(entry))
             if (entry.load == null) entry.label?.let { File(it).delete() }
             say(R.string.saved)
             entry = TestEntry(entry.serial, entry.pulses)
@@ -109,13 +111,13 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
         Step.START -> TestStart(entry, { entry = it }, tabs) { step = Step.FILM_OFF }
 
         Step.FILM_OFF -> Viewfinder(Mode.LED, R.string.hint_led, { StepName(R.string.step_off) }, store, {
-            entry = entry.copy(off = Take(it.path, null))
+            entry = entry.copy(off = Take(it.path, null, it.gallery, it.at))
             step = Step.CHECK_OFF
         }, say)
 
         Step.CHECK_OFF -> entry.off?.let { off ->
-            VideoReview(File(off.video), off.count, { entry = entry.copy(off = off.copy(count = it)) }) { counting, video ->
-                OffCheck(counting, entry, ::back, { step = Step.APPLIANCE }, ::save, video)
+            VideoReview(File(off.video), off.gallery, off.count, { entry = entry.copy(off = entry.off?.copy(count = it)) }) { counting, video ->
+                OffCheck(counting, entry, { entry = entry.copy(off = off.copy(day = it)) }, ::back, { step = Step.APPLIANCE }, ::save, video)
             }
         }
 
@@ -150,13 +152,15 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
         }, say)
 
         Step.FILM_LOAD -> Viewfinder(Mode.LED, R.string.hint_load, { StepName(R.string.step_load) }, store, {
-            entry = entry.copy(load = Take(it.path, null))
+            // Most likely filmed on the same day, if the file does not say.
+            val day = if (it.at == null) entry.off?.date()?.let(::showDate).orEmpty() else ""
+            entry = entry.copy(load = Take(it.path, null, it.gallery, it.at, day))
             step = Step.CHECK_LOAD
         }, say)
 
         Step.CHECK_LOAD -> entry.load?.let { load ->
-            VideoReview(File(load.video), load.count, { entry = entry.copy(load = load.copy(count = it)) }) { counting, video ->
-                LoadCheck(counting, ::back, { step = Step.RESULT }, video)
+            VideoReview(File(load.video), load.gallery, load.count, { entry = entry.copy(load = entry.load?.copy(count = it)) }) { counting, video ->
+                LoadCheck(counting, entry, { entry = entry.copy(load = load.copy(day = it)) }, ::back, { step = Step.RESULT }, video)
             }
         }
 
@@ -243,6 +247,7 @@ internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @C
         ) { onChange(entry.copy(mainSwitch = it)) }
         Hint(stringResource(if (entry.mainSwitch == false) R.string.each_one_note else R.string.main_switch_note))
         Hint(stringResource(R.string.test_safety))
+        Hint(stringResource(R.string.test_gallery))
     }
 }
 
@@ -250,12 +255,14 @@ internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @C
 internal fun OffCheck(
     counting: Counting,
     entry: TestEntry,
+    onDay: (String) -> Unit,
     onRetake: () -> Unit,
     onNext: () -> Unit,
     onStop: () -> Unit,
     video: @Composable () -> Unit
 ) {
     val off = if (counting.done) checkOff(counting.count) else null
+    val undated = entry.off?.undated == true
     val imp = entry.impPerKwh
     val title = when (off) {
         null -> R.string.counting_title
@@ -275,8 +282,11 @@ internal fun OffCheck(
     }
     BlinkCheck(
         counting, title, note, off != null && off != Off.QUIET, stringResource(R.string.next_appliance),
-        off == Off.QUIET || off == Off.BLINKING, onNext, onRetake,
-        extra = { if (off == Off.BLINKING) TextButton(stringResource(R.string.save_stop), onStop) },
+        (off == Off.QUIET || off == Off.BLINKING) && !undated, onNext, onRetake, entry.off?.gallery == true,
+        extra = {
+            FilmDay(entry.off, onDay)
+            if (off == Off.BLINKING && !undated) TextButton(stringResource(R.string.save_stop), onStop)
+        },
         video = video
     )
 }

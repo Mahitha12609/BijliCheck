@@ -70,7 +70,8 @@ import java.util.Properties
 import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
-fun BillReview(photo: File, readings: () -> List<OwnReading>, onKeep: (Properties) -> Unit, onRetake: () -> Unit) {
+fun BillReview(shot: Shot, readings: () -> List<OwnReading>, onKeep: (Properties) -> Unit, onRetake: () -> Unit) {
+    val photo = File(shot.path)
     var page by remember(photo) { mutableStateOf<BillPage?>(null) }
     var entry by rememberSaveable { mutableStateOf<BillEntry?>(null) }
     var checking by rememberSaveable { mutableStateOf(false) }
@@ -95,7 +96,7 @@ fun BillReview(photo: File, readings: () -> List<OwnReading>, onKeep: (Propertie
         val result = remember(filled, saved) { checkBill(filled, photo.name, saved) }
         BillOutcome(result, { checking = false }) { onKeep(billRecord(page, filled, result)) }
     } else {
-        BillForm(filled, { entry = it }, onRetake, { checking = true }) {
+        BillForm(filled, { entry = it }, onRetake, { checking = true }, shot.gallery) {
             AsyncImage(photo, stringResource(R.string.bill_photo), Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
         }
     }
@@ -108,6 +109,7 @@ internal fun BillForm(
     onChange: (BillEntry) -> Unit,
     onRetake: () -> Unit,
     onCheck: () -> Unit,
+    gallery: Boolean = false,
     photo: @Composable () -> Unit
 ) {
     var tried by rememberSaveable { mutableStateOf(false) }
@@ -131,7 +133,7 @@ internal fun BillForm(
                 Look.Body.copy(color = Look.Lamp)
             )
         }
-        Actions(stringResource(R.string.check_bill), entry != null, onRetake) {
+        Actions(stringResource(R.string.check_bill), entry != null, onRetake, stringResource(again(gallery))) {
             tried = true
             if (entry?.ready == true) onCheck()
         }

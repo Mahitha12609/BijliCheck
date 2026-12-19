@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="permission_title">कैमरा चाहिए</string>
-    <string name="permission_reason">इससे मीटर पढ़ा जाता है और उसकी टिमटिमाती लाइट गिनी जाती है। फ़ोटो और वीडियो इसी फ़ोन में रहते हैं।</string>
+    <string name="permission_reason">इससे मीटर पढ़ा जाता है और उसकी टिमटिमाती लाइट गिनी जाती है। फ़ोटो और वीडियो इसी फ़ोन में रहते हैं। आप उन्हें गैलरी से भी चुन सकते हैं।</string>
     <string name="permission_allow">कैमरा की अनुमति दें</string>
     <string name="permission_settings">सेटिंग खोलें</string>
     <string name="no_camera">इस फ़ोन में पीछे का कैमरा नहीं मिला।</string>
@@ -45,7 +45,7 @@
     <string name="count_unsure_title">गिनती गलत हो सकती है</string>
     <string name="count_unsure_note">लाइट बराबर अंतर पर नहीं टिमटिमाई, या बहुत कम बार टिमटिमाई। फ़ोन स्थिर रखें, वही उपकरण चालू रखें और दोबारा वीडियो लें।</string>
     <string name="count_none_title">लाइट टिमटिमाती नहीं दिखी</string>
-    <string name="count_none_note">क्या उपकरण चालू था, और लाइट निशानों के बीच थी?</string>
+    <string name="count_none_note">क्या उपकरण चालू था, और लाइट तस्वीर के बीच के पास थी?</string>
     <string name="count_failed_title">गिनती नहीं हो सकी</string>
     <string name="count_failed_note">यह वीडियो पढ़ा नहीं जा सका। कृपया दोबारा वीडियो लें।</string>
     <string name="blinks">कितनी बार टिमटिमाई</string>
@@ -286,4 +286,21 @@
     <string name="ladder">1. संदर्भ संख्या के साथ 1912 पर फ़ोन करें।\n2. बिजली कंपनी के दफ़्तर जाएँ।\n3. उपभोक्ता शिकायत निवारण फ़ोरम को लिखें।\n4. विद्युत लोकपाल को लिखें।</string>
     <string name="ladder_note">समय सीमा हर राज्य में अलग है। दफ़्तर से पूछ लें।</string>
     <string name="usage_doubtful">एक रीडिंग बाकी से मेल नहीं खाती। नीचे गलत वाली पर टैप करके उसे छोड़ दें।</string>
+    <string name="gallery_photo">गैलरी से चुनें</string>
+    <string name="gallery_video">गैलरी से वीडियो चुनें</string>
+    <string name="gallery_copying">खुल रहा है…</string>
+    <string name="gallery_failed">यह फ़ाइल नहीं खुली। कृपया फिर कोशिश करें।</string>
+    <string name="gallery_unreadable">यह फ़ोन इस फ़ाइल को नहीं पढ़ सकता। दूसरी चुनें।</string>
+    <string name="film_long">यह वीडियो 2 मिनट से लंबा है। इसे छोटा करें या दूसरा चुनें।</string>
+    <string name="film_speed">यह स्लो मोशन या टाइम-लैप्स वीडियो है। सामान्य रफ़्तार वाला वीडियो चुनें।</string>
+    <string name="choose_again">दोबारा चुनें</string>
+    <string name="already_saved">यह फ़ोटो पहले से सेव है।</string>
+    <string name="photo_day">फ़ोटो की तारीख</string>
+    <string name="photo_day_note">फ़ोटो में तारीख नहीं है। आपकी खपत इसी तारीख से निकाली जाती है।</string>
+    <string name="film_day">वीडियो की तारीख</string>
+    <string name="film_day_note">वीडियो में तारीख नहीं है।</string>
+    <string name="day_wrong">दिन-माह-वर्ष में लिखें, आज के बाद की तारीख नहीं।</string>
+    <string name="different_days">दोनों वीडियो अलग-अलग दिन के हैं। वोल्टेज बदलता रहता है, इसलिए एक ही दिन के दो वीडियो लें।</string>
+    <string name="no_camera_note">आप गैलरी की फ़ोटो और वीडियो इस्तेमाल कर सकते हैं।</string>
+    <string name="test_gallery">गैलरी में रखे वीडियो भी चलेंगे। वे सामान्य रफ़्तार के हों, लाइट दिखती रहे और फ़ोन स्थिर रहा हो।</string>
 </resources>
