@@ -20,6 +20,7 @@ import androidx.camera.view.PreviewView
 import androidx.camera.view.video.AudioConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +65,7 @@ import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
 import bijlicheck.app.R
 import bijlicheck.app.TextButton
+import bijlicheck.vision.records.ownReadings
 import java.io.File
 import java.io.IOException
 import java.util.Properties
@@ -76,16 +79,20 @@ fun CameraScreen() {
     val store = remember {
         CaptureStore(File(context.cacheDir, "pending"), File(context.filesDir, "evidence"))
     }
-    var mode by rememberSaveable { mutableStateOf(Mode.PHOTO) }
+    // Null stands for the records, which need no camera.
+    var mode by rememberSaveable { mutableStateOf<Mode?>(Mode.PHOTO) }
     var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
     val path = reviewing
-    if (mode == Mode.LED) {
-        TruthTest(store, { ModeTabs(mode, true) { mode = it } }, ::say)
+    val capture = mode
+    if (capture == null) {
+        Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say)
+    } else if (capture == Mode.LED) {
+        TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (path == null) {
         Viewfinder(
-            mode, if (mode == Mode.BILL) R.string.hint_bill else R.string.hint_photo,
+            capture, if (mode == Mode.BILL) R.string.hint_bill else R.string.hint_photo,
             { enabled -> ModeTabs(mode, enabled) { mode = it } }, store, { reviewing = it.path }, ::say
         )
     } else {
@@ -103,7 +110,7 @@ fun CameraScreen() {
             file.delete()
             reviewing = null
         }
-        if (mode == Mode.BILL) BillReview(file, store::readings, ::keep, ::retake) else PhotoReview(file, ::keep, ::retake)
+        if (mode == Mode.BILL) BillReview(file, { ownReadings(store.records.readings()) }, ::keep, ::retake) else PhotoReview(file, ::keep, ::retake)
     }
 }
 
@@ -281,10 +288,11 @@ internal fun ViewfinderFrame(
 }
 
 @Composable
-internal fun ModeTabs(mode: Mode, enabled: Boolean, onMode: (Mode) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+internal fun ModeTabs(mode: Mode?, enabled: Boolean, onMode: (Mode?) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(22.dp)) {
         for ((each, name) in listOf(
-            Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill
+            Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill,
+            null to R.string.mode_records
         )) Tab(stringResource(name), mode == each, enabled) { onMode(each) }
     }
 }

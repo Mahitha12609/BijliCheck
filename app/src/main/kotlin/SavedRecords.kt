@@ -1,0 +1,198 @@
+package bijlicheck.vision.records
+
+import bijlicheck.billing.complaint.Tracking
+import bijlicheck.vision.bill.BillEntry
+import bijlicheck.vision.bill.BillField
+import bijlicheck.vision.bill.OwnReading
+import bijlicheck.vision.bill.Supply
+import bijlicheck.vision.bill.Utility
+import bijlicheck.vision.truth.Off
+import bijlicheck.vision.truth.Verdict
+import java.io.File
+import java.io.IOException
+import java.io.Serializable
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Properties
+
+val INDIA: ZoneId = ZoneId.of("Asia/Kolkata")
+
+/** Every saved file is named by its UTC time. */
+val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC)
+
+fun Instant.indiaDate(): LocalDate = atZone(INDIA).toLocalDate()
+
+/** [id] is the file name without its ending. [leftOut] readings stay saved but are not used. */
+data class MeterReading(val id: String, val serial: String?, val at: Instant, val kwh: BigDecimal, val leftOut: Boolean = false)
+
+data class SavedBill(val id: String, val entry: BillEntry)
+
+data class SavedTest(
+    val id: String, val at: Instant, val serial: String?, val impPerKwh: Int?,
+    val offVideo: String?, val off: Off?, val mainSwitch: Boolean, val offPulses: Int?, val offSeconds: Int?,
+    val loadVideo: String?, val label: String?, val verdict: Verdict?, val watts: String?, val metered: Int?, val high: Int?
+)
+
+data class SavedLetter(val id: String, val subject: String, val text: String, val tracking: Tracking) {
+    val at: Instant get() = stampOf(id)!!
+}
+
+/** The hours are per day. [target] is what the household says it could manage. */
+data class HomeAppliance(val name: String, val watts: BigDecimal, val hours: BigDecimal, val target: BigDecimal) : Serializable
+
+/** What a bill can be compared with. */
+fun ownReadings(readings: List<MeterReading>): List<OwnReading> = readings.filter { !it.leftOut }
+    .mapNotNull { r -> r.serial?.let { OwnReading(it, r.at.indiaDate(), r.kwh, r.id) } }
+
+private fun stampOf(id: String): Instant? = try {
+    LocalDateTime.parse(id.substringAfter('-'), STAMP).toInstant(ZoneOffset.UTC)
+} catch (_: DateTimeException) {
+    null
+}
+
+/** Reads back what the user confirmed and saved. A file that cannot be read is skipped. */
+class SavedRecords(private val folder: File) {
+
+    fun file(name: String) = File(folder, name)
+
+    fun readings(): List<MeterReading> = records("meter") { id, at, record ->
+        record.decimal("confirmed.kwh")?.let { MeterReading(id, record.getProperty("confirmed.serial"), at, it, record.flag(LEFT_OUT) == true) }
+    }
+
+    /** For a reading the user sees is wrong. The photo and its record are kept. */
+    fun leaveOut(id: String, leaveOut: Boolean) {
+        val file = file("$id.properties")
+        write(file, load(file).apply { setProperty(LEFT_OUT, leaveOut.toString()) })
+    }
+
+    /** Newest billing period first. */
+    fun bills(): List<SavedBill> = records("bill") { id, _, record ->
+        SavedBill(
+            id,
+            BillEntry(
+                BillField.entries.mapNotNull { field ->
+                    record.getProperty("confirmed.${field.name.lowercase()}")?.let { field to it }
+                }.toMap(),
+                Utility.entries.find { it.name == record.getProperty("confirmed.utility") },
+                Supply.entries.find { it.name == record.getProperty("confirmed.supply") },
+                record.flag("confirmed.threePhase"), record.flag("confirmed.corporationArea"),
+                record.flag("confirmed.actualReading"), record.flag("confirmed.everyCharge")
+            )
+        ).takeIf { it.entry.ready }
+    }.sortedByDescending { it.entry.date(BillField.TO) }
+
+    fun tests(): List<SavedTest> = records("test") { id, at, record ->
+        fun whole(name: String) = record.decimal(name)?.toInt()
+        SavedTest(
+            id, at, record.getProperty("serial"), whole("impPerKwh"),
+            record.getProperty("off.video"), Off.entries.find { it.name == record.getProperty("off.result") },
+            record.flag("off.mainSwitch") == true, whole("off.pulses"), whole("off.seconds"),
+            record.getProperty("load.video"), record.getProperty("load.label"),
+            Verdict.entries.find { it.name == record.getProperty("load.verdict") },
+            record.getProperty("load.watts"), whole("load.meteredWatts"), whole("load.highWatts")
+        )
+    }.reversed()
+
+    fun letters(): List<SavedLetter> = records("letter") { id, _, record ->
+        fun date(name: String) = record.getProperty(name)?.let(LocalDate::parse)
+        SavedLetter(
+            id, record.getProperty("subject").orEmpty(), record.getProperty("text").orEmpty(),
+            Tracking(record.getProperty("reference"), date("submitted"), date("reminder"), record.flag("closed") == true)
+        )
+    }.reversed()
+
+    fun letterPage(id: String): String = file("$id.html").readText()
+
+    fun keepLetter(subject: String, text: String, html: String, at: Instant = Instant.now()): SavedLetter {
+        Files.createDirectories(folder.toPath())
+        val letter = SavedLetter("letter-${STAMP.format(at)}", subject, text, Tracking())
+        val page = file("${letter.id}.html")
+        page.writeText(html)
+        try {
+            update(letter)
+        } catch (e: IOException) {
+            page.delete()
+            throw e
+        }
+        return letter
+    }
+
+    fun update(letter: SavedLetter) = write(file("${letter.id}.properties"), Properties().apply {
+        val tracking = letter.tracking
+        for ((name, value) in mapOf(
+            "subject" to letter.subject, "text" to letter.text, "reference" to tracking.reference,
+            "submitted" to tracking.submitted, "reminder" to tracking.reminder, "closed" to tracking.closed
+        )) if (value != null) setProperty(name, value.toString())
+    })
+
+    fun appliances(): List<HomeAppliance> {
+        val record = try {
+            load(file(APPLIANCES))
+        } catch (_: IOException) {
+            return emptyList()
+        }
+        return generateSequence(0) { it + 1 }.map { n ->
+            HomeAppliance(
+                record.getProperty("$n.name") ?: return@map null, record.decimal("$n.watts") ?: return@map null,
+                record.decimal("$n.hours") ?: return@map null, record.decimal("$n.target") ?: return@map null
+            )
+        }.takeWhile { it != null }.filterNotNull().toList()
+    }
+
+    fun keepAppliances(appliances: List<HomeAppliance>) {
+        Files.createDirectories(folder.toPath())
+        write(file(APPLIANCES), Properties().apply {
+            appliances.forEachIndexed { n, it ->
+                setProperty("$n.name", it.name)
+                setProperty("$n.watts", it.watts.toPlainString())
+                setProperty("$n.hours", it.hours.toPlainString())
+                setProperty("$n.target", it.target.toPlainString())
+            }
+        })
+    }
+
+    /** Oldest first. */
+    private fun <T : Any> records(kind: String, read: (String, Instant, Properties) -> T?): List<T> =
+        folder.listFiles().orEmpty().filter { it.name.startsWith("$kind-") && it.extension == "properties" }
+            .sortedBy { it.name }.mapNotNull { file ->
+                val id = file.nameWithoutExtension
+                try {
+                    stampOf(id)?.let { read(id, it, load(file)) }
+                } catch (_: IOException) {
+                    null
+                } catch (_: IllegalArgumentException) {
+                    null
+                } catch (_: DateTimeException) {
+                    null
+                }
+            }
+
+    private fun load(file: File) = Properties().apply { file.bufferedReader().use { load(it) } }
+
+    /** Written beside the old file first, so a full phone cannot leave half a record. */
+    private fun write(file: File, record: Properties) {
+        val new = File(file.path + ".new")
+        try {
+            new.bufferedWriter().use { record.store(it, null) }
+            Files.move(new.toPath(), file.toPath(), REPLACE_EXISTING)
+        } finally {
+            new.delete()
+        }
+    }
+
+    private fun Properties.decimal(name: String) = getProperty(name)?.toBigDecimalOrNull()
+    private fun Properties.flag(name: String) = getProperty(name)?.toBooleanStrictOrNull()
+
+    private companion object {
+        const val LEFT_OUT = "leftOut"
+        const val APPLIANCES = "appliances.properties"
+    }
+}

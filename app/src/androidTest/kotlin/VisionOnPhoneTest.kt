@@ -9,11 +9,15 @@ import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.util.Log
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import bijlicheck.billing.xray.Language
 import bijlicheck.vision.bill.BillField
 import bijlicheck.vision.bill.Utility
 import bijlicheck.vision.bill.readBillPage
+import bijlicheck.vision.camera.picture
 import bijlicheck.vision.meter.MeterDetails
 import bijlicheck.vision.meter.MeterLabel
 import bijlicheck.vision.meter.Subject
@@ -21,6 +25,8 @@ import bijlicheck.vision.meter.recogniseMeter
 import bijlicheck.vision.pulse.Timing
 import bijlicheck.vision.pulse.countPulses
 import bijlicheck.vision.pulse.readBrightness
+import bijlicheck.vision.records.Proof
+import bijlicheck.vision.records.draft
 import bijlicheck.vision.text.openPhoto
 import bijlicheck.vision.text.readText
 import bijlicheck.vision.truth.ApplianceLabel
@@ -32,11 +38,14 @@ import bijlicheck.vision.truth.readApplianceLabel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Runs the phone's own video codecs and text model on made-up material with known answers. */
 @RunWith(AndroidJUnit4::class)
@@ -177,6 +186,43 @@ class VisionOnPhoneTest {
                 assertEquals(Verdict.HIGH, result.verdict)
             }
         }
+    }
+
+    /** A busy photo is the worst case for PNG. The letter must still open and lay out on the phone. */
+    @Test
+    fun putsAPhotoInALetter() = temporary("busy.jpg") { file ->
+        val random = java.util.Random(1)
+        photo(file, 3000, 4000) { canvas, paint ->
+            repeat(60_000) {
+                paint.color = random.nextInt() or (255 shl 24)
+                val x = random.nextInt(3000).toFloat()
+                val y = random.nextInt(4000).toFloat()
+                canvas.drawRect(x, y, x + 20, y + 20, paint)
+            }
+        }
+        val began = System.nanoTime()
+        val png = runBlocking { picture(file) }!!
+        Log.i("BijliCheck", "${png.size} byte picture in ${(System.nanoTime() - began) / 1_000_000} ms")
+        assertTrue(png.size <= 2_000_000)
+        val html = draft(
+            "ग्राहक सेवा", "मेरे बिजली बिल की जाँच करें", "1. ₹986.00", "", "", Language.HINDI, listOf(Proof("a.jpg", "फ़ोटो")), mapOf("a.jpg" to png)
+        ).approve().html
+        val loaded = CountDownLatch(1)
+        var height = 0
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            WebView(context).apply {
+                layout(0, 0, 1000, 1500)
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        view.postDelayed({ height = view.contentHeight; loaded.countDown() }, 1500)
+                    }
+                }
+                loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            }
+        }
+        assertTrue(loaded.await(20, TimeUnit.SECONDS))
+        Log.i("BijliCheck", "letter is $height high")
+        assertTrue(height > 400)
     }
 
     @Test

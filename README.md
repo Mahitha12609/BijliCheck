@@ -25,6 +25,12 @@ The kWh number on the display is read by `SegmentDisplay.kt`, because text model
 
 **Bill** reads a photo of a bill, lets the user correct every line, then checks it with the code in `billing`: the sum of the charges, the units against the readings, and the domestic tariffs of MSEDCL and the UP companies. Billed readings are compared with the user's own saved meter photos. Results are split into what does not match, what to ask about, what matches and what could not be checked. Charges are compared with the tariff only when the bill covers exactly one month. Bill text is read in English only.
 
+**Records** works from what is already saved on the phone and needs no camera:
+
+- **Units used** shows the use between meter photos, the pace per day and a month ahead. The month starts at the last bill's reading date. If one reading does not fit the others, no estimate is given until the user leaves the wrong one out. Its photo is kept.
+- **Save units** ranks what running an appliance less would save. It uses the forecast for this billing month if there is one, then the last bill, and otherwise counts units only. Rupees are before taxes and fuel charges, which the app cannot know ahead of a bill.
+- **Complaint letter** collects what did not match on a saved bill, and meter tests that came out high or kept blinking with the main switch off. The user picks the points, edits the English or Hindi letter, and chooses the photos. The bill photo starts unticked because it shows a name and address. The letter can be printed, saved as a PDF or sent as text through another app. The app never sends it by itself. A reference number and follow-up date can be kept with it.
+
 The app reads photos the user takes and nothing else: no messages, notifications or other personal records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
 
 The app has no internet permission, and ML Kit's usage reporting is removed in the manifest.

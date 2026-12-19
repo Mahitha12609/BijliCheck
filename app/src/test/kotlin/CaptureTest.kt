@@ -2,6 +2,7 @@ package bijlicheck.vision.camera
 
 import androidx.camera.video.VideoRecordEvent.Finalize
 import bijlicheck.vision.bill.OwnReading
+import bijlicheck.vision.records.ownReadings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -66,14 +67,15 @@ class CaptureTest {
             store.newFile(mode, Instant.parse(time)).apply { writeText("x") },
             Properties().apply { values.forEach { (key, value) -> setProperty(key, value) } }
         )
-        assertTrue(store.readings().isEmpty())
+        assertTrue(ownReadings(store.records.readings()).isEmpty())
         // 18:45 UTC is already the next day in India.
         save(Mode.PHOTO, "2026-12-19T18:45:07.042Z", "confirmed.serial" to "1234567", "confirmed.kwh" to "4827.3")
         save(Mode.PHOTO, "2026-12-20T10:00:00.000Z", "confirmed.serial" to "1234567", "read.kwh" to "9999")
         save(Mode.BILL, "2026-12-21T10:00:00.000Z", "confirmed.serial" to "1234567", "confirmed.kwh" to "1")
         File(saved, "meter-unknown.properties").writeText("confirmed.serial=1\nconfirmed.kwh=2")
         assertEquals(
-            listOf(OwnReading("1234567", LocalDate.parse("2026-12-20"), "4827.3".toBigDecimal())), store.readings()
+            listOf(OwnReading("1234567", LocalDate.parse("2026-12-20"), "4827.3".toBigDecimal(), "meter-20261219T184507042Z")),
+            ownReadings(store.records.readings())
         )
     }
 
@@ -91,7 +93,8 @@ class CaptureTest {
             setOf("led-20261219T184507042Z.mp4", "led-20261219T184637042Z.mp4", "test-20261219T184507042Z.properties"),
             saved.list()!!.toSet()
         )
-        assertTrue(store.readings().isEmpty())
+        assertTrue(store.records.readings().isEmpty())
+        assertEquals(1, store.records.tests().size)
     }
 
     @Test

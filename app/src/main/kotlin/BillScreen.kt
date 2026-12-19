@@ -215,7 +215,7 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
 }
 
 @Composable
-private fun Heading(@StringRes text: Int, color: Color = Look.Ink) {
+internal fun Heading(@StringRes text: Int, color: Color = Look.Ink) {
     BasicText(stringResource(text), Modifier.padding(top = 26.dp, bottom = 8.dp).semantics { heading() }, Look.Label.copy(color = color))
     Rule()
 }

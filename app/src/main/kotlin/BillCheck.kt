@@ -71,8 +71,8 @@ data class BillEntry(
     }
 }
 
-/** A reading from a meter photo the user saved earlier. */
-data class OwnReading(val serial: String, val date: LocalDate, val kwh: BigDecimal)
+/** A reading from a meter photo the user saved earlier. [photo] is its file name without the ending. */
+data class OwnReading(val serial: String, val date: LocalDate, val kwh: BigDecimal, val photo: String? = null)
 
 enum class Note { ESTIMATED, OLD_DUES, LONG_PERIOD, NO_OWN_READING, OWN_READING, OWN_READING_CONFLICT }
 
@@ -95,12 +95,33 @@ private val CHARGES = mapOf(
 private val FIXED_PARTS = setOf(Charge.FIXED, Charge.URBAN, Charge.EXTRA_LOAD)
 
 /** Amounts the app has no independent record of, so asking for one would only repeat the charge lines. */
-private val NO_RECORD = setOf(
+internal val NO_RECORD = setOf(
     Issue.NEED_FUEL, Issue.NEED_TAXES, Issue.NEED_OTHER_CHARGES, Issue.NEED_ARREARS, Issue.NEED_CREDITS,
     Issue.NEED_PRIOR_ROUNDING
 )
 private val READINGS = setOf(Check.OPENING, Check.CLOSING, Check.INDEPENDENT_UNITS)
 private val PAISA = BigDecimal("0.01")
+
+/** A shop tariff on the bill is checked against home rates, as this app is for homes. */
+internal fun BillEntry.maharashtraAccount(): MhAccount? {
+    val load = number(BillField.LOAD)
+    if (utility != Utility.MSEDCL || load == null) return null
+    return MhAccount(
+        if (supply == Supply.LOW_INCOME) MhCategory.BPL else MhCategory.RESIDENTIAL, load,
+        if (threePhase == true) Phase.THREE else Phase.SINGLE, corporationArea == true, Payment.POSTPAID, null
+    )
+}
+
+internal fun BillEntry.upAccount(): UpAccount? {
+    val load = number(BillField.LOAD)
+    if (utility == null || utility == Utility.MSEDCL || load == null) return null
+    val category = when (supply) {
+        Supply.VILLAGE -> UpCategory.RURAL
+        Supply.LOW_INCOME -> UpCategory.OTHER_LIFELINE
+        else -> UpCategory.OTHER_METERED
+    }
+    return UpAccount(UpLicensee.valueOf(utility.name), category, load, Demand.ContractOnly, Payment.POSTPAID)
+}
 
 /** [entry] must be ready. [sourceId] names the bill photo. */
 fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillResult {
@@ -109,7 +130,6 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val from = entry.date(BillField.FROM)!!
     val to = entry.date(BillField.TO)!!
     val units = entry.number(BillField.UNITS)!!
-    val load = entry.number(BillField.LOAD)!!
     val payable = entry.number(BillField.PAYABLE)!!
     val charges = CHARGES.mapNotNull { (field, charge) ->
         entry.number(field)?.let { charge to if (charge == Charge.CREDITS) it.negate() else it }
@@ -129,22 +149,11 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     // Taxes, dues and credits printed on the bill are its own claims, so they are not used as evidence.
     val evidence = Evidence(meter, null, emptyList(), BillAmounts())
     val report = if (utility == Utility.MSEDCL) {
-        val category = if (entry.supply == Supply.LOW_INCOME) MhCategory.BPL else MhCategory.RESIDENTIAL
-        BillXray.verify(
-            bill("MSEDCL", category.name), evidence,
-            MhAccount(category, load, if (entry.threePhase == true) Phase.THREE else Phase.SINGLE,
-                entry.corporationArea == true, Payment.POSTPAID, null)
-        )
+        val account = entry.maharashtraAccount()!!
+        BillXray.verify(bill("MSEDCL", account.category.name), evidence, account)
     } else {
-        val category = when (entry.supply) {
-            Supply.VILLAGE -> UpCategory.RURAL
-            Supply.LOW_INCOME -> UpCategory.OTHER_LIFELINE
-            else -> UpCategory.OTHER_METERED
-        }
-        BillXray.verify(
-            bill(utility.name, category.name), evidence,
-            UpAccount(UpLicensee.valueOf(utility.name), category, load, Demand.ContractOnly, Payment.POSTPAID)
-        )
+        val account = entry.upAccount()!!
+        BillXray.verify(bill(utility.name, account.category.name), evidence, account)
     }
 
     val wrong = mutableListOf<Line>()
@@ -174,7 +183,7 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
 }
 
 private fun serial(entry: BillEntry) = plainSerial(entry.text[BillField.METER].orEmpty())
-private fun plainSerial(text: String) = text.uppercase().filter { it.isLetterOrDigit() }
+internal fun plainSerial(text: String) = text.uppercase().filter { it.isLetterOrDigit() }
 
 private fun joinFixed(findings: List<Finding>): List<Finding> {
     val parts = findings.filter { it.check == Check.CHARGE && it.charge in FIXED_PARTS }

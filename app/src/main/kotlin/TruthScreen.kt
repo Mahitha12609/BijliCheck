@@ -169,7 +169,7 @@ internal fun StepName(@StringRes text: Int) =
     Box(Modifier.heightIn(min = 52.dp), Alignment.CenterStart) { BasicText(stringResource(text), style = Look.Label) }
 
 @Composable
-private fun Page(
+internal fun Page(
     bottom: @Composable () -> Unit,
     top: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
@@ -186,15 +186,15 @@ private fun Page(
 }
 
 @Composable
-private fun Problem(@StringRes text: Int) =
+internal fun Problem(@StringRes text: Int) =
     BasicText(stringResource(text), Modifier.padding(vertical = 8.dp), Look.Note.copy(color = Look.Lamp))
 
 @Composable
-private fun Hint(text: String) = BasicText(text, Modifier.padding(top = 10.dp), Look.Note)
+internal fun Hint(text: String) = BasicText(text, Modifier.padding(top = 10.dp), Look.Note)
 
 /** A line that turns red when it is [needed] and still blank. */
 @Composable
-private fun Needed(
+internal fun Needed(
     @StringRes name: Int, value: String, onChange: (String) -> Unit, keyboard: KeyboardType,
     wrong: Boolean, needed: Boolean, @StringRes example: Int, @StringRes problem: Int
 ) {
@@ -219,10 +219,7 @@ private fun PulseRate(entry: TestEntry, tried: Boolean, onChange: (TestEntry) ->
 internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @Composable () -> Unit, onStart: () -> Unit) {
     var tried by rememberSaveable { mutableStateOf(false) }
     Page(
-        top = {
-            Box(Modifier.padding(horizontal = 20.dp)) { tabs() }
-            Rule()
-        },
+        top = { Tabs(tabs) },
         bottom = {
             Row(Modifier.fillMaxWidth().padding(20.dp, 12.dp), Arrangement.End) {
                 BlockButton(stringResource(R.string.start_off), {
