@@ -35,6 +35,8 @@ fun Instant.indiaDate(): LocalDate = atZone(INDIA).toLocalDate()
 /** [id] is the file name without its ending. [leftOut] readings stay saved but are not used. */
 data class MeterReading(val id: String, val serial: String?, val at: Instant, val kwh: BigDecimal, val leftOut: Boolean = false)
 
+data class AppliancePreset(val name: String, val watts: BigDecimal, val hours: BigDecimal)
+
 data class SavedBill(val id: String, val entry: BillEntry)
 
 // An absent serial must never compare equal to another absent serial.
@@ -176,6 +178,44 @@ class SavedRecords(private val folder: File) {
             "submitted" to tracking.submitted, "reminder" to tracking.reminder, "closed" to tracking.closed
         )) if (value != null) setProperty(name, value.toString())
     })
+
+    // Stable local filename without a raw serial or any user-controlled path component.
+    private fun presetFile(bill: BillEntry): File? {
+        val meter = bill.meterKey ?: return null
+        val utility = bill.utility ?: return null
+        val id = java.util.UUID.nameUUIDFromBytes("$utility/$meter".toByteArray())
+        return file("appliancePreset-$id.properties")
+    }
+
+    fun preset(bill: BillEntry): AppliancePreset? {
+        val path = presetFile(bill) ?: return null
+        val data = try { load(path) } catch (_: IOException) { return null }
+            catch (_: IllegalArgumentException) { return null }
+        if (data.getProperty("meter") != bill.meterKey || data.getProperty("utility") != bill.utility?.name) return null
+        return AppliancePreset(
+            data.getProperty("name")?.takeIf { it.isNotBlank() } ?: return null,
+            data.decimal("watts")?.takeIf { it in BigDecimal.ONE..10000.toBigDecimal() } ?: return null,
+            data.decimal("hours")?.takeIf { it in BigDecimal.ZERO..24.toBigDecimal() } ?: return null
+        )
+    }
+
+    fun updatePreset(bill: BillEntry, value: AppliancePreset?) {
+        val path = requireNotNull(presetFile(bill))
+        if (value == null) {
+            Files.deleteIfExists(path.toPath())
+            return
+        }
+        require(value.name.isNotBlank() && value.watts in BigDecimal.ONE..10000.toBigDecimal() &&
+            value.hours in BigDecimal.ZERO..24.toBigDecimal())
+        Files.createDirectories(folder.toPath())
+        write(path, Properties().apply {
+            setProperty("meter", requireNotNull(bill.meterKey))
+            setProperty("utility", requireNotNull(bill.utility).name)
+            setProperty("name", value.name.trim())
+            setProperty("watts", value.watts.toPlainString())
+            setProperty("hours", value.hours.toPlainString())
+        })
+    }
 
     fun appliances(): List<HomeAppliance> {
         val record = try {

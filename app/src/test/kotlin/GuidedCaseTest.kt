@@ -107,4 +107,39 @@ class GuidedCaseTest {
         assertThrows(IOException::class.java) { copyGallery(bytes.inputStream(), output, 65536L) }
         assertEquals(65536, output.size())
     }
+
+    @Test fun longerBillAloneDoesNotOfferComplaintAndConflictingPhotosAreExcluded() {
+        val input = inputs()
+        assertFalse(input.hasComplaintEvidence())
+        val wrong = input.readings.last().copy(id = "meter-bad", at = input.readings.last().at.plusSeconds(86400),
+            kwh = 100.toBigDecimal())
+        val conflict = input.copy(readings = input.readings + wrong)
+        assertTrue(conflict.hasComplaintEvidence())
+        assertFalse(conflict.copy(readings = conflict.readings +
+            wrong.copy(id = "typed-2", kwh = 4570.toBigDecimal())).hasComplaintEvidence())
+    }
+
+    @Test fun reuseRequiresFreshHoursAndDaysAndIsScopedToTheMeterAndUtility() {
+        val folder = java.nio.file.Files.createTempDirectory("household").toFile()
+        try {
+            val store = SavedRecords(folder)
+            val preset = AppliancePreset("Heater", 1000.toBigDecimal(), 1.toBigDecimal())
+            store.updatePreset(prior.entry, preset)
+            val loaded = SavedRecords(folder).preset(current.entry)
+            assertEquals(preset, loaded)
+            assertNull(store.preset(current.entry.copy(utility = Utility.PVVNL)))
+            for (serial in listOf("other", "")) {
+                assertNull(store.preset(current.entry.copy(text = current.entry.text + (BillField.METER to serial))))
+            }
+            val reused = sampleAnswers("Old").usePreset(loaded!!)
+            assertNull(reused.change(36))
+            val changes = reused.copy(after = "2", days = "36")
+            assertTrue(investigate(inputs(changes)).findings.any {
+                it.cause == Cause.HOUSEHOLD_CHANGE && "36 kWh" in it.evidence })
+            store.updatePreset(current.entry, preset.copy(name = "Updated"))
+            assertEquals("Updated", store.preset(current.entry)?.name)
+            store.updatePreset(current.entry, null)
+            assertNull(SavedRecords(folder).preset(current.entry))
+        } finally { folder.deleteRecursively() }
+    }
 }

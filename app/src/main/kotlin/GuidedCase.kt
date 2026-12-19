@@ -86,3 +86,21 @@ internal fun guidedInput(
     return InvestigationInput(current, listOfNotNull(earlier), readings,
         saved.tests.filter { it.belongsTo(current.entry) }, listOfNotNull(answers.change(current.duration())))
 }
+
+// Reusing a rating never implies that the appliance ran for any days on this bill.
+internal fun ChangeAnswers.usePreset(value: AppliancePreset) = copy(
+    applianceName = value.name, watts = value.watts.toPlainString(), before = value.hours.toPlainString(),
+    after = "", days = "", newAppliance = false, moreHours = true, nothingChanged = false, unsure = false
+)
+
+internal fun InvestigationInput.complaintPhotos(): List<MeterReading> {
+    val start = previous.firstOrNull()?.entry?.date(BillField.FROM) ?: current.entry.date(BillField.FROM)
+        ?: return emptyList()
+    return readings.filter { !it.leftOut && it.at.indiaDate() >= start && current.entry.meterKey != null &&
+        it.serial.meterKey() == current.entry.meterKey }.groupBy { it.at.indiaDate() }.values
+        .filter { group -> group.map { it.kwh.stripTrailingZeros() }.distinct().size == 1 }
+        .flatten().filterNot { it.id.startsWith("typed-") }
+}
+
+internal fun InvestigationInput.hasComplaintEvidence() =
+    points(current, complaintPhotos(), tests, bijlicheck.billing.xray.Language.ENGLISH).any { it.strong }

@@ -432,4 +432,13 @@
     <string name="gallery_too_large">This file exceeds 200 MiB. Choose a smaller local file.</string>
     <string name="result_counts">Matches %1$d · Unchecked %2$d</string>
     <string name="bill_load_help">Look near the connection details for sanctioned load (kW) and beside the readings for MF, the multiplying factor. Confirm unclear values with the supplier.</string>
+    <string name="preset_info">Saved for this meter: %1$s, %2$s W, %3$s h/day. Use only for the same household. Check and edit the earlier hours before continuing.</string>
+    <string name="preset_use">Use and edit saved details</string>
+    <string name="preset_delete">Delete saved details and clear answers</string>
+    <string name="preset_removed">Saved appliance details deleted</string>
+    <string name="preset_note">Optional. Keep one appliance name, watts and current daily hours on this phone for this meter. Reuse them as a starting point next time.</string>
+    <string name="preset_save">Save appliance details for next time</string>
+    <string name="preset_update">Replace saved appliance details</string>
+    <string name="meter_comparison">%1$s · Your reading %2$s kWh, bill %3$s kWh. Within one day of average use. Reading times may differ.</string>
+    <string name="normal_screening">A matching load test was within its expected range. This screening cannot certify meter accuracy.</string>
 </resources>

@@ -431,4 +431,13 @@
     <string name="gallery_too_large">यह फ़ाइल 200 MiB से बड़ी है। फ़ोन से छोटी फ़ाइल चुनें।</string>
     <string name="result_counts">मेल खाती मदें %1$d · बिना जाँच की मदें %2$d</string>
     <string name="bill_load_help">कनेक्शन के विवरण में स्वीकृत भार (kW) और रीडिंग के पास गुणक (MF) देखें। अस्पष्ट मान बिजली कंपनी से पूछें।</string>
+    <string name="preset_info">इस मीटर के लिए सहेजा गया: %1$s, %2$s वॉट, %3$s घंटे रोज़। इसी घर के लिए इस्तेमाल करें। आगे बढ़ने से पहले पिछले घंटे जाँचें और सुधारें।</string>
+    <string name="preset_use">सहेजी जानकारी भरें और बदलें</string>
+    <string name="preset_delete">सहेजी जानकारी और जवाब हटाएँ</string>
+    <string name="preset_removed">सहेजी गई उपकरण की जानकारी हटाई गई</string>
+    <string name="preset_note">वैकल्पिक। इस मीटर के लिए एक उपकरण का नाम, वॉट और अभी के रोज़ के घंटे इस फ़ोन पर सहेजें। अगली बार इनसे शुरुआत कर सकते हैं।</string>
+    <string name="preset_save">अगली बार के लिए जानकारी सहेजें</string>
+    <string name="preset_update">सहेजी गई जानकारी बदलें</string>
+    <string name="meter_comparison">%1$s · आपकी रीडिंग %2$s यूनिट, बिल में %3$s यूनिट। अंतर एक दिन की औसत खपत के भीतर है। रीडिंग का समय अलग हो सकता है।</string>
+    <string name="normal_screening">इस मीटर की एक लोड जाँच अपेक्षित सीमा में थी। इससे मीटर की सटीकता प्रमाणित नहीं होती।</string>
 </resources>

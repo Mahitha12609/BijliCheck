@@ -7,7 +7,10 @@ import java.io.IOException
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalConfiguration
 import bijlicheck.billing.xray.Language
-import bijlicheck.vision.records.points
+import bijlicheck.vision.records.AppliancePreset
+import bijlicheck.vision.bill.Line
+import bijlicheck.vision.truth.Verdict
+import bijlicheck.vision.truth.Off
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -145,10 +148,14 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
         return
     }
     val input = current?.let { guidedInput(data, it, prior, confirmed, selected.toSet(), null, answers, today) }
-    if (letter && !sample && input != null) {
+    var preset by remember(currentId) { mutableStateOf<AppliancePreset?>(null) }
+    LaunchedEffect(currentId, refresh) {
+        if (!sample && current != null) preset = withContext(Dispatchers.IO) { records.preset(current.entry) }
+    }
+    if (letter && !sample && input != null && input.hasComplaintEvidence()) {
         // A typed observation has no photograph and must not be described as one.
         Letters(records, data.copy(bills = listOf(input.current),
-            readings = input.readings.filterNot { it.id.startsWith("typed-") }, tests = input.tests),
+            readings = input.complaintPhotos(), tests = input.tests),
             null, { refresh++ }, say) { letter = false }
         return
     }
@@ -198,11 +205,24 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
                         }
                     }
                 }, capture, { step = InvStep.CHANGES }, ::back)
-            InvStep.CHANGES -> ChangesStep(answers, { answers = it }, { step = InvStep.DIAGNOSIS }, ::back, current.duration())
-            InvStep.DIAGNOSIS -> DiagnosisStep(result, result == null, { step = InvStep.ACTION }, ::back, answers)
+            InvStep.CHANGES -> ChangesStep(answers, { answers = it }, { step = InvStep.DIAGNOSIS },
+                ::back, current.duration(), preset, !sample && current.entry.meterKey != null) { value ->
+                writing = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { records.updatePreset(current.entry, value) }
+                        preset = value
+                        if (value == null) answers = ChangeAnswers()
+                        say(if (value == null) R.string.preset_removed else R.string.saved)
+                    } catch (_: IOException) {
+                        say(R.string.error_capture)
+                    } finally { writing = false }
+                }
+            }
+            InvStep.DIAGNOSIS -> DiagnosisStep(result, result == null, { step = InvStep.ACTION }, ::back, answers,
+                input?.tests.orEmpty().count { it.verdict == Verdict.NORMAL && it.off == Off.QUIET })
             InvStep.ACTION -> {
-                val available = !sample && input != null && points(current,
-                    input.readings.filterNot { it.id.startsWith("typed-") }, input.tests, Language.ENGLISH).isNotEmpty()
+                val available = !sample && input?.hasComplaintEvidence() == true
                 ActionStep(result, onClose, ::back, available) { letter = true }
             }
         }
@@ -459,7 +479,8 @@ private fun ManualReadingEntry(current: SavedBill, onDone: (ManualObservation) -
 @Composable
 private fun ChangesStep(
     answers: ChangeAnswers, onChange: (ChangeAnswers) -> Unit,
-    onNext: () -> Unit, onBack: () -> Unit, duration: Long
+    onNext: () -> Unit, onBack: () -> Unit, duration: Long,
+    preset: AppliancePreset?, canRemember: Boolean, savePreset: (AppliancePreset?) -> Unit
 ) {
     Page(bottom = {
         Actions(stringResource(R.string.inv_see_diagnosis), !answers.estimating || !answers.hasNumbers || answers.change(duration) != null, onBack, stringResource(R.string.back), onNext)
@@ -468,6 +489,12 @@ private fun ChangesStep(
         BasicText(stringResource(R.string.inv_changes_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
 
+        if (canRemember && preset != null) {
+            Hint(stringResource(R.string.preset_info, preset.name, preset.watts.toPlainString(), preset.hours.toPlainString()))
+            TextButton(stringResource(R.string.preset_use), { onChange(answers.usePreset(preset)) })
+            TextButton(stringResource(R.string.preset_delete), { savePreset(null) })
+            Rule()
+        }
         // More people
         Choice(R.string.inv_change_people,
             listOf(true to stringResource(R.string.yes), false to stringResource(R.string.no),
@@ -502,6 +529,13 @@ private fun ChangesStep(
                 KeyboardType.Decimal, blank = "0–24")
             Entry(stringResource(R.string.changed_days), answers.days, { onChange(answers.copy(days = it)) },
                 KeyboardType.Number, blank = "1–$duration")
+            if (canRemember && answers.change(duration) != null) {
+                Hint(stringResource(R.string.preset_note))
+                TextButton(stringResource(if (preset == null) R.string.preset_save else R.string.preset_update), {
+                    savePreset(AppliancePreset(answers.applianceName, requireNotNull(parseReading(answers.watts)),
+                        requireNotNull(parseReading(answers.after))))
+                })
+            }
             if (answers.hasNumbers && answers.change(duration) == null) {
                 BasicText(stringResource(R.string.change_invalid, duration), style = Look.Body.copy(color = Look.Lamp))
                 TextButton(stringResource(R.string.skip_numbers), {
@@ -532,7 +566,7 @@ private fun ChangesStep(
 @Composable
 private fun DiagnosisStep(
     result: InvestigationResult?, computing: Boolean, onNext: () -> Unit, onBack: () -> Unit,
-    answers: ChangeAnswers
+    answers: ChangeAnswers, normalTests: Int
 ) {
     Page(bottom = {
         Actions(stringResource(R.string.inv_see_action), result != null && !computing,
@@ -577,6 +611,13 @@ private fun DiagnosisStep(
                 "${cur.dailyKWh.setScale(2, RoundingMode.HALF_UP)} kWh/${stringResource(R.string.inv_day)}")
         }
 
+        val matches = result.billCheck?.right?.filterIsInstance<Line.Own>().orEmpty()
+        for (match in matches) {
+            val reading = match.reading ?: continue
+            Hint(stringResource(R.string.meter_comparison, showDate(reading.date),
+                reading.kwh.toPlainString(), match.billed?.toPlainString().orEmpty()))
+        }
+        if (normalTests > 0) Hint(stringResource(R.string.normal_screening))
         // Findings
         Heading(R.string.inv_findings)
         for (finding in result.findings) FindingCard(finding)
