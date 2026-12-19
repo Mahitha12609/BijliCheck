@@ -1,5 +1,7 @@
 # Guided Investigation — Implementation Plan
 
+> Historical UI branch document. For the integrated build and verification status see the [final report](FINAL_INTEGRATION_REPORT.md).
+
 **Branch:** `feature/guided-investigation`
 **Prepared:** 19 December 2026
 **Scope:** Consumer-facing experience only — no billing, meter detection, or diagnosis logic changes.

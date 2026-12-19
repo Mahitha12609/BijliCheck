@@ -1,15 +1,32 @@
 # BijliCheck
-Mobile-first electricity meter and bill verification app
 
-## Android app
+**Why is my electricity bill so high, and what should I do about it?** Indian households can compare two electricity bills against dated meter readings and changes at home. The app separates extra billing days from a change in daily use, checks the charges it can verify and suggests a next step for each finding.
 
-Open the folder in Android Studio, or build with JDK 17 and the Android SDK (platform 35):
+## Try it on an Android phone
 
-```sh
-./gradlew testDebugUnitTest :billing:test lintDebug assembleDebug
+Requires Android 8.0 or later. Install the supplied debug APK from a trusted copy with USB debugging enabled.
+
+```powershell
+adb install -r submission\BijliCheck.apk
 ```
 
-Requires Android 8.0 or later. On Windows, clone to a short path such as `C:\dev\BijliCheck`.
+Open **BijliCheck → Try a sample investigation**. Tap **Continue** three times, review the heater hours, then choose **See diagnosis → See what to do**. The fictional bills go from 240 units in 30 days to 324 in 36. At the old daily rate, six extra days add 48 units. One extra unit per day for 36 days adds 36 more. The heater could explain the latter. Its actual consumption was never measured. This example stays in memory and supplies no camera, OCR or screening results.
+
+For your own case choose **Investigate high bill**. Check the numbers after capture, select a comparable earlier bill only if the consumer account matches, add dated readings and describe changes at home. You can skip history, readings and household estimates. A reviewed current bill is required. Typed readings are saved separately and can be reselected for the same meter. Household answers and findings are temporary. Save photos for lasting evidence. See the [demo guide](docs/DEMO_GUIDE.md).
+
+## Build and architecture
+
+Use JDK 17, Android SDK platform 35 and the Gradle 8.9 wrapper. Set ANDROID_HOME or local.properties to the SDK. From the repository root on Windows run
+
+```powershell
+.\gradlew.bat :billing:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+After dependencies are cached add `--offline`. The debug output is `app/build/outputs/apk/debug/app-debug.apk`. Submission copies are separate from Git.
+
+Kotlin 2.0.21 and Compose Foundation render the Android app. CameraX, the Android picker and on-device ML Kit provide evidence. App-private files pair images and videos with structured records. GuidedCase filters selected records before BillInvestigation compares periods and evaluates potential causes. The Kotlin billing module handles charge and tariff checks. The same calculations serve the English and Hindi interface, including the isolated sample. Investigation runs offline. A phone supplies the camera, time-stamped evidence, processing and local storage.
+
+## Working with evidence
 
 Camera code is in `app/src/main/kotlin`. **Meter test** checks whether the meter counts correctly. The user films its LED with everything off, then with one heating appliance of known power. `TruthTest.kt` turns the pace of the blinks into watts and compares that with what the appliance could really use: the label, the voltage at the meter if known, the 10% less or 5% more that a heating appliance is allowed, the meter's own tolerance, and whatever was still on in the first film. The result says how far off a meter must be before the test would notice. It is a screening test, not a certificate.
 
@@ -30,14 +47,26 @@ Every photo and video can also be chosen from the gallery, so the app works with
 
 The kWh number on the display is read by `SegmentDisplay.kt`, because text models misread seven-segment digits and drop the decimal point. It fills in a number only if every digit is clear and a kWh sign is beside it. Otherwise the line stays blank for the user to type.
 
-**Bill** reads a photo of a bill, lets the user correct every line, then checks it with the code in `billing`: the sum of the charges, the units against the readings, and the domestic tariffs of MSEDCL, the UP companies and the Andhra Pradesh companies. UP and Andhra rates are not yet confirmed with the official orders, so a difference from them is a question, never an error. Andhra bills print the energy charge at full cost and take a government subsidy off it, so the two are compared together. Billed readings are compared with the user's own saved meter photos. Results are split into what does not match, what to ask about, what matches and what could not be checked. Charges are compared with the tariff only when the bill covers exactly one month. Bill text is read in English only.
+**Bill** reads a photo of a bill, lets the user correct every line, then checks it with the code in `billing`: the sum of the charges, the units against the readings, and the domestic tariffs of MSEDCL, the UP companies and the Andhra Pradesh companies. UP effective dates and Andhra rates remain provisional, so a difference from them is a question, never an error. Andhra bills print the energy charge at full cost and take a government subsidy off it, so the two are compared together. Billed readings are compared with the user's own saved meter photos. Results are split into what does not match, what to ask about, what matches and what could not be checked. Charges are compared with the tariff only when the bill covers exactly one month. Bill text is read in English only.
 
 **Records** works from what is already saved on the phone and needs no camera:
 
 - **Units used** shows the use between meter photos, the pace per day and a month ahead. The month starts at the last bill's reading date. If one reading does not fit the others, no estimate is given until the user leaves the wrong one out. Its photo is kept.
 - **Save units** ranks what running an appliance less would save. It uses the forecast for this billing month if there is one, then the last bill, and otherwise counts units only. Rupees are before taxes and fuel charges, which the app cannot know ahead of a bill.
-- **Complaint letter** collects what did not match on a saved bill, and meter tests that came out high or kept blinking with the main switch off. The user picks the points, edits the English or Hindi letter, and chooses the photos. The bill photo starts unticked because it shows a name and address. The letter can be printed, saved as a PDF or sent as text through another app. The app never sends it by itself. A reference number and follow-up date can be kept with it.
+- **Complaint letter** collects what did not match on a saved bill, and meter tests that came out high or kept blinking with the main switch off. The user picks the points, edits the English or Hindi letter, and chooses the photos. Select complaint points and attachments explicitly. A bill photo may reveal a name and address. The letter can be printed, saved as a PDF or sent as text through another app. The app never sends it by itself. A reference number and follow-up date can be kept with it.
 
 The app reads the photos and videos the user takes or chooses, and nothing else: no messages, notifications or other personal records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
 
 The app has no internet permission, and ML Kit's usage reporting is removed in the manifest.
+
+
+## Round 2 validation and limits
+
+The final offline debug build passed 122 app and 5 billing tests, plus 4 separate reference checks. Android lint reported 0 errors and 40 warnings. The instrumentation APK compiled with 12 tests. No connected phone was available to run it. Real OCR accuracy, pulse counting, screen layouts, printing and accessibility still need device checks.
+
+Use local media up to 200 MiB. Typed readings are excluded from photo forecasts and complaint proof. Consumer accounts are confirmed by the user. UP effective dates, Andhra rates and a Maharashtra rate conflict limit pricing. This prototype has no new tariff feed, voice assistant or replacement audit. It relies on the Android device lock. Private media can retain location metadata. Only share reviewed letters and attachments.
+
+- [Final report and APK checksum](docs/FINAL_INTEGRATION_REPORT.md)
+- [Review dispositions](docs/FINAL_UI_REVIEW.md) and [phone test record](docs/DEVICE_TEST_CHECKLIST.md)
+- [Judge demo](docs/DEMO_SCRIPT.md), [team pitch](docs/TEAM_PITCH.md) and [questions](docs/JUDGE_QA.md)
+- [Contribution history](CONTRIBUTIONS.md)

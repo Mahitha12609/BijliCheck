@@ -1,5 +1,7 @@
 # Guided Investigation — UI Implementation Report
 
+> Historical UI branch document. For the integrated build and verification status see the [final report](FINAL_INTEGRATION_REPORT.md).
+
 **Branch:** `feature/guided-investigation`
 **Date:** 19 December 2026
 
