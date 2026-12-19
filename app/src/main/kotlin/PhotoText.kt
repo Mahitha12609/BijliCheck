@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,16 +35,32 @@ suspend fun openPhoto(photo: File): Bitmap = withContext(Dispatchers.IO) {
     Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(turn) }, true)
 }
 
-/** Reads printed text with the model bundled in the app. */
+/** Print smaller than this, in pixels, reads much better at twice the size. Larger print reads worse. */
+private const val SMALL_PRINT = 30
+
+/**
+ * Reads printed text with the model bundled in the app. Photos sent through messaging apps are shrunk, so if most of
+ * the print is small the photo is enlarged and read again.
+ */
 suspend fun readText(photo: Bitmap): PageText =
     TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { client ->
-        val result = suspendCancellableCoroutine { next ->
-            client.process(InputImage.fromBitmap(photo, 0))
-                .addOnSuccessListener { next.resume(it) }
-                .addOnFailureListener { next.resumeWithException(it) }
-        }
-        val words = result.textBlocks.flatMap { it.lines }.flatMap { it.elements }.mapNotNull { word ->
-            word.boundingBox?.let { Word(word.text, Box(it.left, it.top, it.right, it.bottom)) }
-        }
-        PageText(result.text, words)
+        val page = client.read(photo, 1)
+        val heights = page.words.map { it.box.height }.sorted()
+        val small = heights.isNotEmpty() && heights[heights.size / 2] < SMALL_PRINT
+        if (!small || maxOf(photo.width, photo.height) * 2 > LONGEST_SIDE) return@use page
+        val large = withContext(Dispatchers.Default) { Bitmap.createScaledBitmap(photo, photo.width * 2, photo.height * 2, true) }
+        client.read(large, 2)
     }
+
+/** The words are placed as in the photo before it was enlarged by [times]. */
+private suspend fun TextRecognizer.read(picture: Bitmap, times: Int): PageText {
+    val result = suspendCancellableCoroutine { next ->
+        process(InputImage.fromBitmap(picture, 0))
+            .addOnSuccessListener { next.resume(it) }
+            .addOnFailureListener { next.resumeWithException(it) }
+    }
+    val words = result.textBlocks.flatMap { it.lines }.flatMap { it.elements }.mapNotNull { word ->
+        word.boundingBox?.let { Word(word.text, Box(it.left / times, it.top / times, it.right / times, it.bottom / times)) }
+    }
+    return PageText(result.text, words)
+}

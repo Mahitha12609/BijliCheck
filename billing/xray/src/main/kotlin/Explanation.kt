@@ -31,6 +31,7 @@ fun Finding.title(language: Language): String {
         Check.TARIFF -> when (issue) {
             Issue.NON_MONTHLY_CYCLE -> t("This period needs a separate slab calculation.", "इस अवधि के लिए स्लैब की अलग गणना चाहिए।")
             Issue.UP_START_UNCONFIRMED -> t("UP tariff start date is unconfirmed.", "यूपी की दर लागू होने की तारीख की पुष्टि बाकी है।")
+            Issue.AP_RATES_UNCONFIRMED -> t("Andhra Pradesh rates are not yet confirmed with the official order.", "आंध्र प्रदेश की दरों का सरकारी आदेश से मिलान बाकी है।")
             Issue.MH_RATE_CONFLICT -> t("Published charges disagree for units 301–500.", "301–500 यूनिट की प्रकाशित दरों में अंतर है।")
             Issue.NEED_ARREARS -> t("Check previous dues against the ledger.", "पुराने बकाये का हिसाब जाँचें।")
             Issue.NEED_HISTORY -> t("Check last year's usage.", "पिछले वर्ष की खपत जाँचें।")
@@ -49,9 +50,11 @@ fun Finding.title(language: Language): String {
         }
         Check.CHARGE -> when (charge) {
             Charge.FIXED -> t("Fixed charge", "स्थिर शुल्क")
+            Charge.CUSTOMER -> t("Customer charge", "ग्राहक शुल्क")
             Charge.URBAN -> t("Urban charge", "शहरी शुल्क")
             Charge.EXTRA_LOAD -> t("Additional load", "अतिरिक्त भार")
             Charge.ENERGY -> t("Energy charge", "ऊर्जा शुल्क")
+            Charge.ENERGY_LESS_SUBSIDY -> t("Energy charge less government subsidy", "सरकारी सब्सिडी घटाकर ऊर्जा शुल्क")
             Charge.WHEELING -> t("Wheeling charge", "बिजली वितरण शुल्क")
             Charge.EXCESS_DEMAND -> t("Excess demand", "अधिक माँग शुल्क")
             Charge.SOLAR_REBATE -> t("Solar hours rebate", "सौर अवधि की छूट")

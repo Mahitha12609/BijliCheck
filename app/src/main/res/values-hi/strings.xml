@@ -303,4 +303,8 @@
     <string name="different_days">दोनों वीडियो अलग-अलग दिन के हैं। वोल्टेज बदलता रहता है, इसलिए एक ही दिन के दो वीडियो लें।</string>
     <string name="no_camera_note">आप गैलरी की फ़ोटो और वीडियो इस्तेमाल कर सकते हैं।</string>
     <string name="test_gallery">गैलरी में रखे वीडियो भी चलेंगे। वे सामान्य रफ़्तार के हों, लाइट दिखती रहे और फ़ोन स्थिर रहा हो।</string>
+    <string name="shaky_title">फ़ोन बहुत हिला</string>
+    <string name="shaky_note">हिलने की वजह से लाइट का पता नहीं चला। फ़ोन को किसी चीज़ पर टिकाकर दोबारा वीडियो लें।</string>
+    <string name="field_customer">ग्राहक शुल्क</string>
+    <string name="field_subsidy">सरकारी सब्सिडी</string>
 </resources>

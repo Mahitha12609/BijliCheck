@@ -44,6 +44,13 @@ object SavingPlan {
             Uppcl.calculate(Cycle(cycleStart,cycleStart.plusMonths(1),units),account,amountsFor(units))
         }
 
+    fun build(history: History, cycleStart: LocalDate, appliances: List<Appliance>,
+              account: ApAccount, selected: Set<Choice> = emptySet(),
+              amountsFor: (BigDecimal) -> BillAmounts = { BillAmounts() }): Plan =
+        build(history, cycleStart, appliances, selected, false, null) { units, _ ->
+            Apepdcl.calculate(Cycle(cycleStart,cycleStart.plusMonths(1),units),account,amountsFor(units))
+        }
+
     /** solarEligible describes confirmed time-of-day eligibility. Zero baseline solar usage
      * alone does not establish eligibility. The profile must cover the full billing cycle.
      */

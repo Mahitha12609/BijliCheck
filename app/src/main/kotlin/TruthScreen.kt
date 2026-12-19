@@ -268,6 +268,7 @@ internal fun OffCheck(
         null -> R.string.counting_title
         Off.UNREADABLE -> R.string.count_failed_title
         Off.TOO_SHORT -> R.string.short_title
+        Off.SHAKY -> R.string.shaky_title
         Off.QUIET -> R.string.off_quiet_title
         Off.BLINKING -> R.string.off_blinking_title
     }
@@ -275,6 +276,7 @@ internal fun OffCheck(
         null -> stringResource(R.string.counting_note)
         Off.UNREADABLE -> stringResource(R.string.count_failed_note)
         Off.TOO_SHORT -> stringResource(R.string.off_short_note)
+        Off.SHAKY -> stringResource(R.string.shaky_note)
         Off.QUIET -> stringResource(
             R.string.off_quiet_note, if (counting.count != null && imp != null) mostPower(counting.count, imp).roundToInt() else 0
         )

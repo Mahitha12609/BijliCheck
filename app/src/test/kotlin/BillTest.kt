@@ -73,7 +73,7 @@ class BillTest {
         assertTrue(values("Current Reading 1150 1160").isEmpty())
         assertTrue(values("Units Consumed I50").isEmpty())
         assertTrue(values("Amount Payable after due date 1530").isEmpty())
-        assertTrue(values("Arrears -50.00", "Previous Reading Date 31-02-2026").isEmpty())
+        assertTrue(values("Energy Charges -50.00", "Previous Reading Date 31-02-2026").isEmpty())
         assertEquals(BillPage(), readBillPage(page()))
     }
 
@@ -167,6 +167,77 @@ class BillTest {
         assertEquals(emptyList<Line>(), result.wrong)
         assertEquals(listOf<Any>(Charge.ENERGY), result.ask.checks())
         assertTrue(Charge.FIXED in result.right.checks())
+    }
+
+    /** Laid out like the narrow printed bills of Andhra Pradesh, with the recogniser's usual slips. */
+    private val narrow = arrayOf(
+        "BNO            600111222333",
+        "SCNO           131101A109999",
+        "CAT :1                 PH :1",
+        "CONIRACIED LOAD        2. OKW",
+        "MNO        b512345     MF:1.0",
+        "READING       MONTH       STS",
+        "PRES KHH 5210 08-09-2026  1",
+        "PREV KWH 5000 08-(08-2026 1",
+        "AVG UNITS                 190",
+        "BILLED UNITS              210",
+        "ENERGY CHRG          1047. 00",
+        "FIXED CHRG             20. 00",
+        "CUST CHRG              50. 00",
+        "ED                     12. 60",
+        "ED INT                  0,00",
+        "FPPCA2 CHRG             60.00",
+        "FPPCA3(FY:2023-24)      20.00",
+        "FPPCA4(FY: 2024-25)   -10. 50",
+        "BILL AMOUNT           1199.10",
+        "COVT SUBSIDY           120.00",
+        "LOSS/GAIN               -0.10",
+        "BILL AFT SUB          1079.00",
+        "ARREARS",
+        "BEF 01/04/26             0.00",
+        "-1, 25",
+        "NT BILL                077.75",
+        "DUE DATE           22-09-2026",
+        "NEW MIR NO             6512345"
+    )
+    private val andhra = mapOf(
+        BillField.METER to "6512345", BillField.LOAD to "2.0", BillField.MULTIPLIER to "1.0",
+        BillField.CLOSING to "5210", BillField.OPENING to "5000", BillField.TO to "08-09-2026", BillField.FROM to "08-08-2026",
+        BillField.UNITS to "210", BillField.ENERGY to "1047.00", BillField.FIXED to "20.00", BillField.CUSTOMER to "50.00",
+        BillField.TAXES to "12.60", BillField.FUEL to "69.50", BillField.CREDITS to "120.00", BillField.ROUNDING to "-0.10",
+        BillField.ARREARS to "-1.25", BillField.PAYABLE to "1077.75"
+    )
+    private val andhraEntry = BillEntry(andhra, Utility.APEPDCL, Supply.HOME, actualReading = true, everyCharge = true)
+
+    @Test
+    fun readsANarrowAndhraBill() {
+        val lines = narrow.map { if (it.startsWith("MNO")) it.replace(" b512345", "i512345") else it }.toTypedArray()
+        assertEquals(andhra, readBillPage(page(*lines)).values)
+        assertNull(readBillPage(page(*lines)).actualReading)
+        // Nothing explains this total, so it is left for the user.
+        val odd = narrow.map { it.replace("077.75", "1977.75") }.toTypedArray()
+        assertNull(readBillPage(page(*odd)).values[BillField.PAYABLE])
+        // 1.0 without its point is not a multiplier of 10.
+        assertNull(readBillPage(page(*narrow.map { it.replace("MF:1.0", "MF:10") }.toTypedArray())).values[BillField.MULTIPLIER])
+        // A fuel line that cannot be read would make the sum wrong.
+        assertNull(readBillPage(page(*narrow.map { it.replace("20.00", "2O.0O") }.toTypedArray())).values[BillField.FUEL])
+    }
+
+    @Test
+    fun checksAnAndhraBill() {
+        assertTrue(andhraEntry.ready)
+        val result = check(andhraEntry)
+        assertEquals(emptyList<Line>(), result.wrong + result.ask)
+        assertTrue(result.right.checks().containsAll(
+            listOf(Charge.ENERGY_LESS_SUBSIDY, Charge.FIXED, Charge.CUSTOMER, Check.BILLED_UNITS, Check.BILL_SUM)
+        ))
+        // The rates are not confirmed, so a difference is only a question.
+        val high = check(andhraEntry.with(BillField.ENERGY to "1147.00", BillField.PAYABLE to "1177.75"))
+        assertEquals(emptyList<Line>(), high.wrong)
+        assertEquals(listOf<Any>(Charge.ENERGY_LESS_SUBSIDY), high.ask.checks())
+        // Sums and readings need no rates.
+        assertEquals(listOf<Any>(Check.BILL_SUM), check(andhraEntry.with(BillField.PAYABLE to "1277.75")).wrong.checks())
+        assertTrue(Check.BILLED_UNITS in check(andhraEntry.with(BillField.UNITS to "240")).wrong.checks())
     }
 
     @Test

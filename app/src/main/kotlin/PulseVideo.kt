@@ -14,13 +14,14 @@ import java.io.File
 import java.io.IOException
 
 /** [cells] to a side cover the [searched] part of the frame's shorter side. */
-private class Grid(val cells: Int, val searched: Double)
+private class Grid(val cells: Int, val searched: Double, val redSearched: Double)
 
 /** The guide marks cover about half of this. */
-private val MIDDLE = Grid(36, 0.45)
+private val MIDDLE = Grid(36, 0.45, 0.5)
 
 /** Gallery films had no marks to aim with. The cells are as small, so the light stands out just as well. */
-private val WIDE = Grid(72, 0.9)
+private val WIDE = Grid(72, 0.9, 0.96)
+private const val RED_CELLS = 36
 private const val WAIT_US = 10_000L
 private const val STALLED_NS = 5_000_000_000L
 
@@ -49,6 +50,8 @@ suspend fun readBrightness(video: File, wide: Boolean = false, onProgress: (Floa
 
             val times = mutableListOf<Long>()
             val frames = mutableListOf<ByteArray>()
+            val reds = mutableListOf<ByteArray>()
+            var columns = 0
             val info = MediaCodec.BufferInfo()
             var allSent = false
             var lastOutput = System.nanoTime()
@@ -75,14 +78,20 @@ suspend fun readBrightness(video: File, wide: Boolean = false, onProgress: (Floa
                 lastOutput = System.nanoTime()
                 if (info.size > 0) {
                     val image = decoder.getOutputImage(output) ?: throw IOException("Unsupported video format")
-                    frames += image.use { cells(it, grid) }
+                    image.use {
+                        frames += cells(it, grid)
+                        val (across, red) = redness(it, grid)
+                        columns = across
+                        reds += red
+                    }
                     times += info.presentationTimeUs
                     if (length > 0) onProgress((info.presentationTimeUs.toFloat() / length).coerceIn(0f, 1f))
                 }
                 decoder.releaseOutputBuffer(output, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
-            Brightness(grid.cells, times.toLongArray(), frames)
+            val red = if (reds.isEmpty()) null else Redness(columns, reds[0].size / columns, reds)
+            Brightness(grid.cells, times.toLongArray(), frames, red)
         } finally {
             codec?.release()
             extractor.release()
@@ -106,6 +115,31 @@ private fun cells(image: Image, grid: Grid): ByteArray {
         val redness = red[it] / (size * size / 4) - 128
         (light[it] / (size * size) + redness.coerceAtLeast(0)).coerceAtMost(255).toByte()
     }
+}
+
+/** The number of columns, and the redness of every cell. Covers the same part of the height as of the width. */
+private fun redness(image: Image, grid: Grid): Pair<Int, ByteArray> {
+    val plane = image.planes[2]
+    val crop = image.cropRect
+    // The colour planes have half the size of the picture.
+    val width = (crop.width() / 2 * grid.redSearched).toInt()
+    val height = (crop.height() / 2 * grid.redSearched).toInt()
+    val size = (minOf(width, height) / RED_CELLS).coerceAtLeast(2)
+    val columns = width / size
+    val rows = height / size
+    val left = crop.centerX() / 2 - columns * size / 2
+    val top = crop.centerY() / 2 - rows * size / 2
+    val step = plane.pixelStride
+    val line = ByteArray((columns * size - 1) * step + 1)
+    val sums = IntArray(columns * rows)
+    val buffer = plane.buffer.duplicate()
+    for (y in 0 until rows * size) {
+        buffer.position((top + y) * plane.rowStride + left * step)
+        buffer.get(line)
+        val row = y / size * columns
+        for (x in 0 until columns * size) sums[row + x / size] += line[x * step].toInt() and 255
+    }
+    return columns to ByteArray(sums.size) { (sums[it] / (size * size)).toByte() }
 }
 
 private fun sums(plane: Image.Plane, left: Int, top: Int, size: Int, side: Int): IntArray {

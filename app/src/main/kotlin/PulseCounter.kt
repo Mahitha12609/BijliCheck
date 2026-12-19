@@ -5,7 +5,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /** Brightness (0 to 255) of a [side] by [side] grid of cells, row by row, for every video frame. */
-class Brightness(val side: Int, val timesUs: LongArray, val frames: List<ByteArray>)
+class Brightness(val side: Int, val timesUs: LongArray, val frames: List<ByteArray>, val red: Redness? = null)
 
 enum class Timing {
     /** Evenly spaced from start to end, so a missed or extra blink is unlikely. */
@@ -13,6 +13,9 @@ enum class Timing {
 
     /** Some blinks were found but their timing cannot vouch for the count. */
     UNSURE,
+
+    /** The phone moved too much to tell blinks from movement. Nothing can be said about the light. */
+    SHAKY,
 
     NONE
 }
@@ -31,17 +34,57 @@ private const val MIN_RISE = 10.0
 private const val LONGEST_PULSE_US = 400_000L // Display digits stay changed for longer than this.
 private const val LONGEST_GAP_US = 100_000L
 private const val LEVEL_US = 1_500_000L
+private const val BLOCK = 4
+private const val MOST_SHAKE = 4.0
 
 private class Light(val cell: Int, val rise: Double, val starts: List<Long>, val timing: Timing)
 
-/** Finds the blinking light in the grid and counts its blinks. */
+/**
+ * Counts the blinks of the meter light. The first way compares brightness in one place, so it finds a light of any
+ * colour but needs a still phone. The second finds a red light while the phone moves.
+ */
 fun countPulses(video: Brightness): PulseCount {
     val times = video.timesUs
     if (times.size < 2) return PulseCount(0, Timing.NONE, 0.0)
-    val seconds = (times.last() - times.first()) / 1e6
     val frameUs = median(DoubleArray(times.size - 1) { (times[it + 1] - times[it]).toDouble() })
     val gaps = (1 until times.size).any { times[it] - times[it - 1] > max(LONGEST_GAP_US.toDouble(), 3 * frameUs) }
+    val still = countStill(video, frameUs, gaps)
+    val red = video.red?.let { countRed(it, times, frameUs) }?.let { if (gaps) it.copy(timing = Timing.UNSURE) else it }
+    val differ = red != null && abs(red.pulses - still.pulses) > max(1.0, still.pulses * 0.05)
+    return when {
+        still.timing == Timing.STEADY -> if (red?.timing == Timing.STEADY && differ) still.copy(timing = Timing.UNSURE) else still
+        red?.timing == Timing.STEADY -> red
+        !isShaky(video) -> still
+        // Movement looks like blinks to the first way, so its count is worth nothing here.
+        else -> red ?: PulseCount(0, Timing.SHAKY, still.seconds)
+    }
+}
 
+/** Compares the picture with itself a second later, in blocks, as single cells are noisy. */
+internal fun shake(video: Brightness): Double {
+    val blocks = video.side / BLOCK
+    fun blocks(frame: ByteArray) = DoubleArray(blocks * blocks) { block ->
+        var sum = 0
+        for (y in 0 until BLOCK) for (x in 0 until BLOCK) {
+            sum += frame[(block / blocks * BLOCK + y) * video.side + block % blocks * BLOCK + x].toInt() and 255
+        }
+        sum.toDouble() / (BLOCK * BLOCK)
+    }
+    val every = video.timesUs.indices.filter { it == 0 || video.timesUs[it] / 1_000_000 != video.timesUs[it - 1] / 1_000_000 }
+    val changes = every.map { blocks(video.frames[it]) }.zipWithNext { a, b ->
+        val change = DoubleArray(a.size) { b[it] - a[it] }
+        // The whole picture getting brighter is the light in the room, not the phone.
+        val room = median(change.copyOf())
+        change.sumOf { abs(it - room) } / change.size
+    }
+    return median(changes.toDoubleArray())
+}
+
+private fun isShaky(video: Brightness) = shake(video) > MOST_SHAKE
+
+private fun countStill(video: Brightness, frameUs: Double, gaps: Boolean): PulseCount {
+    val times = video.timesUs
+    val seconds = (times.last() - times.first()) / 1e6
     val (usual, brightest) = levels(video)
     val rise = IntArray(usual.size) { brightest[it] - usual[it] }
     val spots = mutableListOf<Int>()
@@ -123,7 +166,7 @@ private fun follow(video: Brightness, usual: IntArray, cell: Int, frameUs: Doubl
     return Light(cell, height, starts, if (steady) Timing.STEADY else Timing.UNSURE)
 }
 
-private fun isSteady(starts: List<Long>, times: LongArray, frameUs: Double): Boolean {
+internal fun isSteady(starts: List<Long>, times: LongArray, frameUs: Double): Boolean {
     if (starts.size < 4) return false
     val spaces = DoubleArray(starts.size - 1) { (starts[it + 1] - starts[it]).toDouble() }
     val usual = median(spaces)

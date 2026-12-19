@@ -304,4 +304,8 @@
     <string name="different_days">The two videos are from different days. Use two from the same day, as the voltage changes.</string>
     <string name="no_camera_note">You can still use photos and videos from your gallery.</string>
     <string name="test_gallery">Videos already in your gallery work too. They must be at normal speed, with the light in view and the phone kept still.</string>
+    <string name="shaky_title">The phone moved too much</string>
+    <string name="shaky_note">The light could not be told apart from the movement. Rest the phone on something and film again.</string>
+    <string name="field_customer">Customer charges</string>
+    <string name="field_subsidy">Government subsidy</string>
 </resources>

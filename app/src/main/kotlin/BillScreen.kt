@@ -142,8 +142,10 @@ internal fun BillForm(
 
 // Number pads on some phones have no dash or minus.
 private val TEXT_KEYBOARD = setOf(
-    BillField.FROM, BillField.TO, BillField.METER, BillField.ROUNDING, BillField.FUEL, BillField.OTHER
+    BillField.FROM, BillField.TO, BillField.METER, BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS
 )
+
+private val HOME_OR_SHOP = setOf(Supply.HOME, Supply.SHOP, null)
 
 @Composable
 private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> Unit) {
@@ -167,12 +169,14 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
     Rule()
     Choice(R.string.company, Utility.entries.map { it to it.name }, entry.utility, tried) { chosen ->
         // Village homes have their own rate in UP only.
-        val supply = entry.supply.takeUnless { it == Supply.VILLAGE && chosen == Utility.MSEDCL }
+        val supply = entry.supply.takeUnless { it == Supply.VILLAGE && chosen == Utility.MSEDCL || it !in HOME_OR_SHOP && chosen.andhra }
         onChange(entry.copy(utility = chosen, supply = supply))
     }
     if (entry.utility != null) {
         val maharashtra = entry.utility == Utility.MSEDCL
-        val supplies = if (maharashtra) {
+        val supplies = if (entry.utility.andhra) {
+            listOf(Supply.HOME to R.string.supply_home, Supply.SHOP to R.string.supply_shop)
+        } else if (maharashtra) {
             listOf(Supply.HOME to R.string.supply_home, Supply.LOW_INCOME to R.string.supply_bpl, Supply.SHOP to R.string.supply_shop)
         } else {
             listOf(
@@ -206,11 +210,13 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
     )
 
     Heading(R.string.charges_heading)
+    // Shown when it was read too, so nothing the sum includes is out of sight.
+    if (entry.utility?.andhra == true || entry.text[BillField.CUSTOMER] != null) Fields(BillField.CUSTOMER to R.string.field_customer)
+    if (entry.utility?.andhra != true) Fields(BillField.WHEELING to R.string.field_wheeling)
     Fields(
-        BillField.FIXED to R.string.field_fixed, BillField.ENERGY to R.string.field_energy,
-        BillField.WHEELING to R.string.field_wheeling, BillField.FUEL to R.string.field_fuel,
+        BillField.FIXED to R.string.field_fixed, BillField.ENERGY to R.string.field_energy, BillField.FUEL to R.string.field_fuel,
         BillField.TAXES to R.string.field_taxes, BillField.OTHER to R.string.field_other,
-        BillField.ARREARS to R.string.field_arrears, BillField.CREDITS to R.string.field_credits,
+        BillField.ARREARS to R.string.field_arrears, BillField.CREDITS to if (entry.utility?.andhra == true) R.string.field_subsidy else R.string.field_credits,
         BillField.ROUNDING to R.string.field_rounding, BillField.PAYABLE to R.string.field_payable
     )
     YesNo(R.string.every_charge, entry.everyCharge, tried) { onChange(entry.copy(everyCharge = it)) }

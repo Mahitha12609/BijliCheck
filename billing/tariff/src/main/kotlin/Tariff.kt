@@ -8,6 +8,7 @@ data class Cycle(val start: LocalDate, val endExclusive: LocalDate, val kWh: Big
 
 enum class Payment { POSTPAID, PREPAID, PROMPT_POSTPAID }
 enum class Phase { SINGLE, THREE }
+enum class ApLicensee { APEPDCL, APSPDCL, APCPDCL }
 enum class UpLicensee { DVVNL, MVVNL, PVVNL, PuVVNL, KESCO }
 enum class UpCategory { RURAL, OTHER_METERED, RURAL_LIFELINE, OTHER_LIFELINE }
 enum class MhCategory { RESIDENTIAL, BPL }
@@ -29,6 +30,9 @@ data class UpAccount(
     val previousFullYearActualKWh: BigDecimal? = null,
     val hasArrears: Boolean? = null
 )
+
+/** A metered home in Andhra Pradesh. */
+data class ApAccount(val licensee: ApLicensee, val contractedKw: BigDecimal)
 
 /** BPL requires verified individual status and an established full-year history.
  * Enter zero eligible solar units only when no time-of-day rebate applies.
@@ -56,7 +60,7 @@ data class BillAmounts(
 )
 
 enum class Charge {
-    FIXED, URBAN, EXTRA_LOAD, ENERGY, WHEELING, EXCESS_DEMAND, SOLAR_REBATE,
+    FIXED, CUSTOMER, URBAN, EXTRA_LOAD, ENERGY, ENERGY_LESS_SUBSIDY, WHEELING, EXCESS_DEMAND, SOLAR_REBATE,
     PREPAID_REBATE, PROMPT_REBATE, DIGITAL_DISCOUNT, FUEL, TAXES, OTHER,
     ARREARS, CREDITS, PRIOR_ROUNDING
 }
@@ -72,7 +76,7 @@ data class Line(
 
 enum class Issue {
     INVALID_INPUT, NON_MONTHLY_CYCLE, OUTSIDE_SCHEDULE, UNSUPPORTED_LOAD,
-    CHECK_CATEGORY, NEED_HISTORY, UP_START_UNCONFIRMED, MH_RATE_CONFLICT,
+    CHECK_CATEGORY, NEED_HISTORY, UP_START_UNCONFIRMED, AP_RATES_UNCONFIRMED, MH_RATE_CONFLICT,
     NEED_TOD_DATA, NEED_PAYMENT_DETAILS, NEED_FUEL, NEED_TAXES, NEED_OTHER_CHARGES,
     NEED_ARREARS, NEED_CREDITS, NEED_PRIOR_ROUNDING, CHECK_DISCOUNT_COMBINATION
 }

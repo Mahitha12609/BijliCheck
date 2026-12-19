@@ -29,6 +29,8 @@ private const val IMP_PER_KWH = """$IMP[ \t]*\.?[ \t]*(?:/|per|[il1|])?[ \t]*$KW
 private val PULSE_UNIT = pattern(IMP_PER_KWH)
 private val PULSES = listOf(
     pattern("""(?<![\d.,])$COUNT[ \t]*$IMP_PER_KWH"""),
+    // Narrow labels print the number on a line of its own, above the unit.
+    Regex("""^[ \t]*$COUNT[ \t]*\n[ \t]*$IMP_PER_KWH""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)),
     pattern("""$IMP_PER_KWH[ \t]*[:=]\s*$COUNT(?!\d)"""),
     pattern("""$KWH[ \t]*=[ \t]*$COUNT[ \t]*$IMP""")
 )
@@ -42,6 +44,7 @@ private val MAKES = mapOf(
     "Avon" to pattern("""\bavon\b"""),
     "Elster" to pattern("""\belster\b"""),
     "Genus" to pattern("""\bgenus\b"""),
+    "Holley" to pattern("""\bholley\b"""),
     "HPL" to pattern("""\bHPL\b"""),
     "Itron" to pattern("""\bitron\b"""),
     "Kimbal" to pattern("""\bkimbal\b"""),
@@ -91,6 +94,17 @@ fun readMeterLabel(text: String): MeterLabel {
         )
     )
 }
+
+private val SERIAL_CAPTION = pattern("""(?:(?:meter|mtr)|serial|sr|sl|s)\W{0,2}n[o0]\W{0,2}""")
+private val SERIAL_NUMBER = Regex("""\d{6,12}""")
+
+/** Some labels print the number above its caption, with a barcode between them. Null unless there is just one. */
+internal fun serialAboveCaption(rows: List<List<Word>>): String? = rows.flatten().filter { SERIAL_CAPTION.matches(it.text) }.flatMap { caption ->
+    rows.flatten().filter {
+        SERIAL_NUMBER.matches(it.text) && it.box.bottom <= caption.box.top && caption.box.top - it.box.bottom < it.box.height * 2.5 &&
+            it.box.left < caption.box.right && it.box.right > caption.box.left
+    }.map { it.text }
+}.distinct().singleOrNull()
 
 private val KWH_SIGN = pattern("""$KWH\W?""")
 private val PLAIN_DECIMAL = Regex("""\d{1,8}\.\d{1,3}""")

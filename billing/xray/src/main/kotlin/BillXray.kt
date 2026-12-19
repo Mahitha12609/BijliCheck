@@ -80,6 +80,11 @@ object BillXray {
             Uppcl.calculate(it, account, evidence.amounts)
         }
 
+    fun verify(bill: Bill, evidence: Evidence, account: ApAccount) =
+        inspect(bill, evidence, account.licensee.name, "DOMESTIC") {
+            Apepdcl.calculate(it, account, evidence.amounts)
+        }
+
     fun verify(bill: Bill, evidence: Evidence, account: MhAccount) =
         inspect(bill, evidence, "MSEDCL", account.category.name) {
             Msedcl.calculate(it, account, evidence.amounts)
@@ -176,7 +181,7 @@ object BillXray {
                     val provisional = when (charge) {
                         Charge.TAXES, Charge.OTHER, Charge.FUEL, Charge.ARREARS,
                         Charge.CREDITS, Charge.PRIOR_ROUNDING -> false
-                        else -> Issue.UP_START_UNCONFIRMED in issues ||
+                        else -> Issue.UP_START_UNCONFIRMED in issues || Issue.AP_RATES_UNCONFIRMED in issues ||
                             Issue.CHECK_DISCOUNT_COMBINATION in issues ||
                             (Issue.MH_RATE_CONFLICT in issues && charge != Charge.FIXED)
                     }

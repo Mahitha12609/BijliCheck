@@ -15,7 +15,9 @@ private const val DISPLAY_SEARCH_SIDE = 1200
 suspend fun recogniseMeter(photo: File): MeterLabel {
     val picture = openPhoto(photo)
     val page = readText(picture)
-    val label = readMeterLabel(page.text)
+    val read = readMeterLabel(page.text)
+    val label = if (read.subject == Subject.BILL || read.details.serial != null) read
+    else read.copy(details = read.details.copy(serial = serialAboveCaption(page.rows)))
     if (label.subject == Subject.BILL || page.rows.none { kwhSign(it) != null }) return label
     val kwh = withContext(Dispatchers.Default) { displayReading(page.rows, findSegments(picture)) }
     return label.copy(details = label.details.copy(kwh = kwh))

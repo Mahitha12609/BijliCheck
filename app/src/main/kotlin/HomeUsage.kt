@@ -10,6 +10,7 @@ import bijlicheck.billing.savings.SavingPlan
 import bijlicheck.billing.tariff.Charge
 import bijlicheck.billing.tariff.Cycle
 import bijlicheck.billing.tariff.Issue
+import bijlicheck.billing.tariff.Apepdcl
 import bijlicheck.billing.tariff.Msedcl
 import bijlicheck.billing.tariff.Result
 import bijlicheck.billing.tariff.Uppcl
@@ -23,6 +24,7 @@ import bijlicheck.vision.bill.BillEntry
 import bijlicheck.vision.bill.BillField
 import bijlicheck.vision.bill.NO_RECORD
 import bijlicheck.vision.bill.Utility
+import bijlicheck.vision.bill.andhraAccount
 import bijlicheck.vision.bill.maharashtraAccount
 import bijlicheck.vision.bill.plainSerial
 import bijlicheck.vision.bill.upAccount
@@ -61,7 +63,7 @@ private val WEEK: Duration = Duration.ofDays(7)
 private val MONTH_DAYS = 30.toBigDecimal()
 
 /** Things the app cannot know ahead of a bill. They are left out of an estimate, which is labelled as such. */
-private val NOT_IN_ESTIMATE = NO_RECORD + setOf(Issue.NEED_TOD_DATA, Issue.UP_START_UNCONFIRMED, Issue.MH_RATE_CONFLICT)
+private val NOT_IN_ESTIMATE = NO_RECORD + setOf(Issue.NEED_TOD_DATA, Issue.UP_START_UNCONFIRMED, Issue.AP_RATES_UNCONFIRMED, Issue.MH_RATE_CONFLICT)
 
 /** The last photographed meter only, as a replaced or a neighbour's meter would not make one history. */
 internal fun sameMeter(readings: List<MeterReading>): List<MeterReading> {
@@ -91,6 +93,7 @@ internal fun BillEntry.monthlyCharges(start: LocalDate, units: BigDecimal): BigD
 private fun BillEntry.calculate(start: LocalDate, units: BigDecimal): Result? {
     val cycle = Cycle(start, start.plusMonths(1), units)
     return if (utility == Utility.MSEDCL) maharashtraAccount()?.let { Msedcl.calculate(cycle, it) }
+    else if (utility?.andhra == true) andhraAccount()?.let { Apepdcl.calculate(cycle, it) }
     else upAccount()?.let { Uppcl.calculate(cycle, it) }
 }
 
@@ -186,6 +189,8 @@ private fun restOfMonth(appliances: List<HomeAppliance>, all: List<MeterReading>
     val every = inputs.map { Choice(it.id, Action.REDUCE_RUNTIME) }.toSet()
     val plan: Plan = if (bill.utility == Utility.MSEDCL) {
         SavingPlan.build(history, start, inputs, bill.maharashtraAccount() ?: return null, false, every)
+    } else if (bill.utility?.andhra == true) {
+        SavingPlan.build(history, start, inputs, bill.andhraAccount() ?: return null, every)
     } else {
         SavingPlan.build(history, start, inputs, bill.upAccount() ?: return null, every)
     }

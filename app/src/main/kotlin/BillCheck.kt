@@ -1,5 +1,7 @@
 package bijlicheck.vision.bill
 
+import bijlicheck.billing.tariff.ApAccount
+import bijlicheck.billing.tariff.ApLicensee
 import bijlicheck.billing.tariff.BillAmounts
 import bijlicheck.billing.tariff.Charge
 import bijlicheck.billing.tariff.Cycle
@@ -54,7 +56,7 @@ data class BillEntry(
         val number = number(field) ?: return true
         return when (field) {
             BillField.MULTIPLIER, BillField.LOAD -> number.signum() <= 0
-            BillField.ROUNDING, BillField.FUEL, BillField.OTHER -> false
+            BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS -> false
             else -> number.signum() < 0
         }
     }
@@ -86,7 +88,7 @@ sealed class Line {
 data class BillResult(val wrong: List<Line>, val ask: List<Line>, val right: List<Line>, val unchecked: List<Line>)
 
 private val CHARGES = mapOf(
-    BillField.FIXED to Charge.FIXED, BillField.ENERGY to Charge.ENERGY, BillField.WHEELING to Charge.WHEELING,
+    BillField.FIXED to Charge.FIXED, BillField.CUSTOMER to Charge.CUSTOMER, BillField.ENERGY to Charge.ENERGY, BillField.WHEELING to Charge.WHEELING,
     BillField.FUEL to Charge.FUEL, BillField.TAXES to Charge.TAXES, BillField.OTHER to Charge.OTHER,
     BillField.ARREARS to Charge.ARREARS, BillField.CREDITS to Charge.CREDITS
 )
@@ -114,13 +116,18 @@ internal fun BillEntry.maharashtraAccount(): MhAccount? {
 
 internal fun BillEntry.upAccount(): UpAccount? {
     val load = number(BillField.LOAD)
-    if (utility == null || utility == Utility.MSEDCL || load == null) return null
+    if (utility == null || utility == Utility.MSEDCL || utility.andhra || load == null) return null
     val category = when (supply) {
         Supply.VILLAGE -> UpCategory.RURAL
         Supply.LOW_INCOME -> UpCategory.OTHER_LIFELINE
         else -> UpCategory.OTHER_METERED
     }
     return UpAccount(UpLicensee.valueOf(utility.name), category, load, Demand.ContractOnly, Payment.POSTPAID)
+}
+
+internal fun BillEntry.andhraAccount(): ApAccount? {
+    val load = number(BillField.LOAD)
+    return if (utility?.andhra == true && load != null) ApAccount(ApLicensee.valueOf(utility.name), load) else null
 }
 
 /** [entry] must be ready. [sourceId] names the bill photo. */
@@ -133,7 +140,12 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val payable = entry.number(BillField.PAYABLE)!!
     val charges = CHARGES.mapNotNull { (field, charge) ->
         entry.number(field)?.let { charge to if (charge == Charge.CREDITS) it.negate() else it }
-    }.toMap()
+    }.toMap().let { printed ->
+        // Andhra bills print energy at full cost and then a subsidy. The rates are for what is left.
+        val subsidy = printed[Charge.CREDITS]
+        val energy = printed[Charge.ENERGY]
+        if (!utility.andhra || subsidy == null || energy == null) printed else printed - Charge.CREDITS + (Charge.ENERGY to energy + subsidy)
+    }
     // Bills are rounded, some to the nearest ten rupees. A small gap with no rounding line is not an error.
     val gap = payable - charges.values.fold(BigDecimal.ZERO, BigDecimal::add)
     val rounding = entry.number(BillField.ROUNDING)
@@ -151,6 +163,8 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val report = if (utility == Utility.MSEDCL) {
         val account = entry.maharashtraAccount()!!
         BillXray.verify(bill("MSEDCL", account.category.name), evidence, account)
+    } else if (utility.andhra) {
+        BillXray.verify(bill(utility.name, "DOMESTIC"), evidence, entry.andhraAccount()!!)
     } else {
         val account = entry.upAccount()!!
         BillXray.verify(bill(utility.name, account.category.name), evidence, account)
@@ -160,7 +174,10 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val ask = mutableListOf<Line>()
     val right = mutableListOf<Line>()
     val unchecked = mutableListOf<Line>()
-    for (finding in joinFixed(report.findings)) {
+    val subsidised = utility.andhra && entry.number(BillField.CREDITS) != null
+    for (each in joinFixed(report.findings)) {
+        // This figure is not printed on the bill, so it must not be called the energy charge.
+        val finding = if (subsidised && each.charge == Charge.ENERGY) each.copy(charge = Charge.ENERGY_LESS_SUBSIDY) else each
         if (finding.check in READINGS || finding.check == Check.BASIS || finding.issue in NO_RECORD) continue
         if (finding.check == Check.TARIFF && finding.issue == Issue.NON_MONTHLY_CYCLE && from.plusMonths(1) < to) continue
         // The user gave both sides of these, so a match says nothing about the bill.

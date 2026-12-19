@@ -61,7 +61,7 @@ data class TestEntry(
     val ready get() = impPerKwh != null && power != null && !voltsWrong && !supplyWrong
 }
 
-enum class Off { QUIET, BLINKING, TOO_SHORT, UNREADABLE }
+enum class Off { QUIET, BLINKING, SHAKY, TOO_SHORT, UNREADABLE }
 
 enum class Load { GOOD, UNSURE, NO_BLINKS, TOO_SHORT, UNREADABLE }
 
@@ -99,6 +99,7 @@ private const val CLEARLY = 0.10
 fun checkOff(count: PulseCount?): Off = when {
     count == null -> Off.UNREADABLE
     count.seconds < OFF_SECONDS -> Off.TOO_SHORT
+    count.timing == Timing.SHAKY -> Off.SHAKY
     // The minute can start just before a blink that was due anyway, so one alone means nothing.
     count.pulses <= 1 -> Off.QUIET
     else -> Off.BLINKING
@@ -112,7 +113,7 @@ fun checkLoad(count: PulseCount?): Load = when {
     count == null -> Load.UNREADABLE
     count.timing == Timing.NONE -> Load.NO_BLINKS
     count.seconds < LOAD_SECONDS -> Load.TOO_SHORT
-    count.timing == Timing.UNSURE || count.secondsPerPulse == null -> Load.UNSURE
+    count.timing == Timing.UNSURE || count.timing == Timing.SHAKY || count.secondsPerPulse == null -> Load.UNSURE
     else -> Load.GOOD
 }
 

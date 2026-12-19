@@ -17,7 +17,7 @@ The appliance's power and voltage are read from a photo of its label, or typed i
 
 Films are up to one minute long, without sound, at the fastest steady frame rate CameraX reports for the back camera. Saved captures go to the app's private `files/evidence` folder, named by UTC time.
 
-The app counts the blinks in each film. It finds the light near the middle of the picture, compares it with its surroundings in every frame, and reports a count as sure only if the blinks are evenly spaced throughout. Very fast blinking, gaps in the video, or two lights blinking at different rates are reported as unsure.
+The app counts the blinks in each film. It finds the light near the middle of the picture, compares it with its surroundings in every frame, and reports a count as sure only if the blinks are evenly spaced throughout. Very fast blinking, gaps in the video, or two lights blinking at different rates are reported as unsure. That way needs a still phone, so `RedFlashes.kt` also looks for a red light that is brighter than anything near it just before and just after, which works while the phone moves. If the phone moved and no red blink is found, the app says it cannot tell, so movement never counts as a meter blinking with the power off.
 
 Every photo and video can also be chosen from the gallery, so the app works without a camera or camera permission. It uses Android's own picker, which hands over only the file the user taps, and works on a copy. `Gallery.kt` handles what is different about these files:
 
@@ -30,7 +30,7 @@ Every photo and video can also be chosen from the gallery, so the app works with
 
 The kWh number on the display is read by `SegmentDisplay.kt`, because text models misread seven-segment digits and drop the decimal point. It fills in a number only if every digit is clear and a kWh sign is beside it. Otherwise the line stays blank for the user to type.
 
-**Bill** reads a photo of a bill, lets the user correct every line, then checks it with the code in `billing`: the sum of the charges, the units against the readings, and the domestic tariffs of MSEDCL and the UP companies. Billed readings are compared with the user's own saved meter photos. Results are split into what does not match, what to ask about, what matches and what could not be checked. Charges are compared with the tariff only when the bill covers exactly one month. Bill text is read in English only.
+**Bill** reads a photo of a bill, lets the user correct every line, then checks it with the code in `billing`: the sum of the charges, the units against the readings, and the domestic tariffs of MSEDCL, the UP companies and the Andhra Pradesh companies. UP and Andhra rates are not yet confirmed with the official orders, so a difference from them is a question, never an error. Andhra bills print the energy charge at full cost and take a government subsidy off it, so the two are compared together. Billed readings are compared with the user's own saved meter photos. Results are split into what does not match, what to ask about, what matches and what could not be checked. Charges are compared with the tariff only when the bill covers exactly one month. Bill text is read in English only.
 
 **Records** works from what is already saved on the phone and needs no camera:
 

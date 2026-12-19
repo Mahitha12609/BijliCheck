@@ -93,4 +93,24 @@ class MeterLabelTest {
         assertFalse(record.containsKey("confirmed.impPerKwh"))
         assertEquals("METER", record.getProperty("read.subject"))
     }
+
+    @Test
+    fun readsALabelSetInNarrowColumns() {
+        val label = readMeterLabel("Holley Meters\n1-Phase, 2-Wire, ac Static Energy Meter\nIS 13779\n5-30A 240V, 50Hz, CL:1.0\n3200\nimp/kWh,\nSNo")
+        assertEquals(MeterLabel(Subject.METER, MeterDetails(null, 3200, 1, "Holley")), label)
+        // Only a number alone on its line belongs to the unit below it.
+        assertNull(readMeterLabel("IS 13779\nimp/kWh").details.impPerKwh)
+    }
+
+    @Test
+    fun findsASerialPrintedAboveItsCaption() {
+        fun word(text: String, left: Int, top: Int, right: Int, bottom: Int) =
+            bijlicheck.vision.text.Word(text, bijlicheck.vision.text.Box(left, top, right, bottom))
+        val caption = word("SNo", 384, 904, 407, 919)
+        val number = word("6512345", 360, 834, 492, 864)
+        assertEquals("6512345", serialAboveCaption(listOf(listOf(number, word("01/2022", 545, 834, 676, 864)), listOf(caption))))
+        assertNull(serialAboveCaption(listOf(listOf(number), listOf(word("9912345", 365, 800, 480, 830)), listOf(caption))))
+        assertNull(serialAboveCaption(listOf(listOf(word("6512345", 700, 834, 800, 864)), listOf(caption))))
+        assertNull(serialAboveCaption(listOf(listOf(number))))
+    }
 }
