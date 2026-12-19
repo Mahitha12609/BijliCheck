@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -58,12 +59,15 @@ import bijlicheck.vision.bill.BillResult
 import bijlicheck.vision.bill.Line
 import bijlicheck.vision.bill.Note
 import bijlicheck.vision.bill.OwnReading
+import bijlicheck.vision.bill.Suggestion
 import bijlicheck.vision.bill.Supply
 import bijlicheck.vision.bill.Utility
 import bijlicheck.vision.bill.billRecord
 import bijlicheck.vision.bill.checkBill
+import bijlicheck.vision.bill.parseNumber
 import bijlicheck.vision.bill.readBillPage
 import bijlicheck.vision.bill.showDate
+import bijlicheck.vision.bill.utilityFromPlace
 import bijlicheck.vision.text.readBillText
 import bijlicheck.app.TextButton
 import coil.compose.AsyncImage
@@ -77,10 +81,12 @@ import kotlin.coroutines.cancellation.CancellationException
 @Composable
 fun BillReview(shot: Shot, readings: () -> List<OwnReading>, onKeep: (Properties) -> Unit, onRetake: () -> Unit) {
     val photo = File(shot.path)
+    val context = LocalContext.current
     var page by remember(photo) { mutableStateOf<BillPage?>(null) }
     var entry by rememberSaveable { mutableStateOf<BillEntry?>(null) }
     var checking by rememberSaveable { mutableStateOf(false) }
     var own by remember { mutableStateOf<List<OwnReading>?>(null) }
+    var toCheck by remember(photo) { mutableStateOf<List<Suggestion>>(emptyList()) }
     LaunchedEffect(photo) {
         own = withContext(Dispatchers.IO) { readings() }
         val read = try {
@@ -91,15 +97,28 @@ fun BillReview(shot: Shot, readings: () -> List<OwnReading>, onKeep: (Properties
             BillPage() // The user can still type the bill in.
         }
         page = read
-        if (entry == null) entry = BillEntry(read.values, read.utility,
-            supply = if (read.utility == Utility.TGSPDCL && BillField.CATEGORY in read.values) Supply.HOME else null,
-            actualReading = read.actualReading)
+        if (entry == null) {
+            entry = BillEntry(read.values, read.utility,
+                supply = if (read.utility == Utility.TGSPDCL && BillField.CATEGORY in read.values) Supply.HOME else null,
+                actualReading = read.actualReading)
+            toCheck = read.suggestions
+        }
+        // The company is only asked for when the page does not name it; the phone's place picks first.
+        if (read.utility == null) {
+            val place = withContext(Dispatchers.IO) { findPlace(context) }
+            entry = entry?.takeIf { it.utility == null }?.let { it.copy(utility = utilityFromPlace(place)) }
+        }
     }
     BackHandler { if (checking) checking = false else onRetake() }
 
     val filled = entry
     val saved = own
-    if (checking && filled != null && saved != null) {
+    // While a printed value one digit away from another still stands unconfirmed, no verdict is formed.
+    if (filled != null && toCheck.isNotEmpty()) MisreadCheck(toCheck, {
+        entry = filled.copy(text = filled.text + (it.field to it.correct))
+        toCheck = toCheck - it
+    }, { toCheck = toCheck - it })
+    else if (checking && filled != null && saved != null) {
         val result = remember(filled, saved) { checkBill(filled, photo.name, saved) }
         BillOutcome(result, { checking = false }) { onKeep(billRecord(page, filled, result)) }
     } else {
@@ -110,6 +129,47 @@ fun BillReview(shot: Shot, readings: () -> List<OwnReading>, onKeep: (Properties
         }
         if (expanded) FullBill(photo) { expanded = false }
     }
+}
+
+/** One or two printed figures look one digit off. Confirm them before any verdict is formed. */
+@Composable
+private fun MisreadCheck(
+    suggestions: List<Suggestion>, onConfirm: (Suggestion) -> Unit, onKeepRead: (Suggestion) -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().imePadding()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
+            BasicText(
+                stringResource(R.string.misread_title, suggestions.size), style = Look.Title.copy(color = Look.Lamp)
+            )
+            BasicText(stringResource(R.string.misread_note), Modifier.padding(top = 4.dp, bottom = 12.dp), Look.Body)
+            Rule()
+            for (suggestion in suggestions) {
+                val name = fieldName(suggestion.field)
+                BasicText(stringResource(R.string.misread_line, stringResource(name), suggestion.read, suggestion.correct),
+                    Modifier.padding(vertical = 11.dp), Look.Body)
+                Actions(stringResource(R.string.misread_confirm, suggestion.correct), true, { onKeepRead(suggestion) },
+                    stringResource(R.string.misread_no, suggestion.read)) { onConfirm(suggestion) }
+                Rule()
+            }
+        }
+    }
+}
+
+/** The form labels of charge lines, for the misread question. */
+internal fun fieldName(field: BillField): Int = when (field) {
+    BillField.CUSTOMER -> R.string.field_customer
+    BillField.FIXED -> R.string.field_fixed
+    BillField.ENERGY -> R.string.field_energy
+    BillField.WHEELING -> R.string.field_wheeling
+    BillField.FUEL -> R.string.field_fuel
+    BillField.TAXES -> R.string.field_taxes
+    BillField.PP_TRUE_UP -> R.string.tg_true_up
+    BillField.OTHER -> R.string.field_other
+    BillField.ARREARS -> R.string.field_arrears
+    BillField.CREDITS -> R.string.field_credits
+    BillField.ROUNDING -> R.string.field_rounding
+    BillField.PAYABLE -> R.string.field_payable
+    else -> R.string.field_other
 }
 
 /** [entry] is null while the photo is still being read. */
@@ -180,6 +240,7 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
             val text = entry.text[field].orEmpty()
             val source = when {
                 entry.isWrong(field) -> R.string.bill_uncertain
+                text == page?.derived?.get(field) -> R.string.derived_reading
                 text.isBlank() && field in page?.uncertain.orEmpty() -> R.string.bill_uncertain
                 text.isBlank() -> if (entry.isMissing(field)) R.string.needed else R.string.not_read
                 text == page?.values?.get(field) -> R.string.bill_extracted
@@ -196,11 +257,14 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
         }
     }
 
-    Rule()
-    Choice(R.string.company, Utility.entries.map { it to it.name }, entry.utility, tried) { chosen ->
-        // Village homes have their own rate in UP only.
-        val supply = entry.supply.takeUnless { it == Supply.VILLAGE && chosen == Utility.MSEDCL || it !in HOME_OR_SHOP && (chosen.andhra || chosen == Utility.TGSPDCL) }
-        onChange(entry.copy(utility = chosen, supply = supply))
+    // The reader names the company from the page; the picker appears only when it cannot.
+    if (entry.utility == null) {
+        Rule()
+        Choice(R.string.company, Utility.entries.map { it to it.name }, entry.utility, tried) { chosen ->
+            // Village homes have their own rate in UP only.
+            val supply = entry.supply.takeUnless { it == Supply.VILLAGE && chosen == Utility.MSEDCL || it !in HOME_OR_SHOP && (chosen.andhra || chosen == Utility.TGSPDCL) }
+            onChange(entry.copy(utility = chosen, supply = supply))
+        }
     }
     if (entry.utility != null) {
         val maharashtra = entry.utility == Utility.MSEDCL

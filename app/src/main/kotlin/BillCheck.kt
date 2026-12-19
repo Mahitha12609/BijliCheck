@@ -161,8 +161,11 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
         if (!utility.andhra || subsidy == null || energy == null) printed else printed - Charge.CREDITS + (Charge.ENERGY to energy + subsidy)
     }
     // Bills are rounded, some to the nearest ten rupees. A small gap with no rounding line is not an error.
+    // Only a printed loss/gain or round-off under one rupee is rounding; anything bigger was read wrong.
     val gap = payable - charges.values.fold(BigDecimal.ZERO, BigDecimal::add)
-    val rounding = entry.number(BillField.ROUNDING)
+    val rounding = entry.number(BillField.ROUNDING)?.takeIf { it.abs() < BigDecimal.ONE }
+        // A rounding line read unusably large still shows one exists; a remainder under a rupee is that line.
+        ?: gap.takeIf { BillField.ROUNDING in entry.text && it.abs() < BigDecimal.ONE }
         ?: BigDecimal.ZERO.takeIf { gap.signum() == 0 || gap.abs() >= BigDecimal.TEN }
     val trueUp = parseTrueUp(entry.text[BillField.TRUEUP_FY] ?: entry.text[BillField.PP_TRUE_UP])
     // The connection is the user's only one here, so the consumer number is not needed.

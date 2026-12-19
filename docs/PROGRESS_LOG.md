@@ -48,3 +48,16 @@
 - Updated M2 xray assertions (peak-load tip, delta 15.40) + TelanganaBillTest tariff assertions.
 - Tests: 5 billing + 137 app unit tests pass. assembleDebug SUCCESS; APK copied to submission.
 - Open: prepaid/rights modules, creep/replacement/news/voice/tenant modes, release signing.
+
+## 2026-12-20 (OCR misread guard)
+- Utility auto-detect: TSSPDCL/TSNPDCL/Telangana Power→TGSPDCL; picker shown only when not
+  found; GPS place preselects utility when the page names none (utilityFromPlace).
+- Misread guard before any verdict: if charge lines don't sum to the printed total, single-
+  digit swaps (0/3/8/6/9, 1/7, 5/6/8) per line are tested; exact (or <₹1 with a rounding
+  line) balance shows "Please check N values", one-tap confirm; verdict waits till confirmed.
+- Arrears only from Arrears/ACD due/Total arrears lines; rounding only Loss/Gain|round off
+  and <₹1; previous reading derived from present − units/MF (marked derived).
+- Removed "Telangana tariff rates are unavailable"; TGSPDCL hint now says tariff is checked.
+- Tests: 138 app (9 Telangana incl. misread fixture) + 5 billing pass; assembleDebug SUCCESS;
+  APK copied to submission/BijliCheck-test.apk.
+- Open: sample demo, device testing, release signing.

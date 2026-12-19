@@ -3,6 +3,7 @@ package bijlicheck.vision.bill
 import bijlicheck.vision.text.Box
 import bijlicheck.vision.text.PageText
 import bijlicheck.vision.text.Word
+import bijlicheck.vision.truth.Place
 import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -17,12 +18,17 @@ enum class Utility {
     val andhra get() = this == APEPDCL || this == APSPDCL || this == APCPDCL
 }
 
+/** One printed value that a single-character read error would explain. [correct] makes the bill add up. */
+data class Suggestion(val field: BillField, val read: String, val correct: String)
+
 /** Suggestions for the user to compare with the bill. Anything unclear is left out. */
 data class BillPage(
     val values: Map<BillField, String> = emptyMap(),
     val utility: Utility? = null,
     val actualReading: Boolean? = null,
-    val uncertain: Set<BillField> = emptySet()
+    val uncertain: Set<BillField> = emptySet(),
+    val suggestions: List<Suggestion> = emptyList(),
+    val derived: Map<BillField, String> = emptyMap()
 )
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
@@ -44,7 +50,7 @@ private val LABELS = mapOf(
     BillField.WHEELING to pattern("""\bwheeling\s+charges?\b"""),
     BillField.FUEL to pattern("""\b(?:fuel\s+(?:adjustment|surcharge)(?:\s+charges?)?|F\.?A\.?C\.?|FPPAS?)(?=\s|$)"""),
     BillField.TAXES to pattern("""\belectricity\s+duty\b|^ED\b(?!\s*int)"""),
-    BillField.ARREARS to pattern("""\b(?:(?:previous|net|principal)\s+)?arrears?\b"""),
+    BillField.ARREARS to pattern("""\b(?:(?:previous|net|principal|total)\s+)?arrears?\b"""),
     BillField.CREDITS to pattern("""\b[gc]ov[ti]\.?\s+su[bp]s[il]dy\b"""),
     BillField.ROUNDING to pattern("""\bloss\s*/\s*gain\b|\bround(?:ing)?\s*(?:off|ed)?\b"""),
     BillField.PAYABLE to pattern("""\b(?:(?:net\s+|total\s+)?(?:amount\s+payable|payable(?:\s+amount)?)|total\s+bill\s+amount|net\s+bill\s+amount)\b|\bne?t\s+bill\b(?!\s+am)"""),
@@ -56,7 +62,8 @@ private val OTHER_LABELS = pattern("""\b(?:bill|due|consumer|account|issue)\s+(?
 private val LATE = pattern("""\b(?:after|late|if\s+paid)\b""")
 
 private val UTILITIES = mapOf(
-    Utility.TGSPDCL to pattern("""\bT[ .-]*[GS][ .-]*S[ .-]*P[ .-]*D[ .-]*C[ .-]*L\b|\bsouthern\s+power\s+distribution\s+company.{0,32}telangana\b|\btelangana\s+(?:state\s+)?southern\s+power"""),
+    // Both Telangana discoms and their state on the letterhead: the app's Telangana rules cover them.
+    Utility.TGSPDCL to pattern("""\bT[ .-]*[GS][ .-]*S[ .-]*P[ .-]*D[ .-]*C[ .-]*L\b|\bTSS?NPDCL\b|\bsouthern\s+power\s+distribution\s+company.{0,32}telangana\b|\btelangana\s+(?:state\s+)?(?:southern|northern)?\s+power\b"""),
     Utility.MSEDCL to pattern("""\bMSEDCL\b|\bmahavitaran\b|\bmahadiscom\b|\bmaharashtra\s+state\s+electricity\b"""),
     Utility.PVVNL to pattern("""\bPVVNL\b|\bpaschimanchal\b"""),
     Utility.PuVVNL to pattern("""\bPuVVNL\b|\bpurvanchal\b"""),
@@ -67,6 +74,8 @@ private val UTILITIES = mapOf(
     Utility.APCPDCL to pattern("""\bAPCPDCL\b"""),
     Utility.KESCO to pattern("""\bKESCO\b|\bkanpur\s+electricity\b""")
 )
+// UPPCL is the holding company; the discom named beside it decides the licensee.
+internal val UPPCL = pattern("""\bUPPCL\b|\buttar pradesh power corp\b|\bu\.?p\.?\s+power""")
 // "Average units" is left out, as bills with a true reading print the usual use next to it.
 private val ESTIMATED = pattern("""\b(?:estimated|average|avg|provisional|assessed)\s+(?:bill|billing|reading)\b|\b(?:estimated|provisional|assessed)\s+units?\b|\b(?:reading|meter|bill)\s+(?:status|type|basis|remark)\s*[:-]?\s*(?:estimated|average|avg|provisional|assessed|locked|faulty|RNA|RNT|IDF|ADF)\b""")
 private val ACTUAL = pattern("""\b(?:reading|meter|bill)\s+(?:status|type|basis|remark)\s*[:-]?\s*(?:actual|normal|ok)\b""")
@@ -111,12 +120,15 @@ fun readBillPage(page: PageText): BillPage {
     val utility = if (thermal && lines.take(4).any { pattern("""^\s*[I1]?GSPDCL\b""").containsMatchIn(it) })
         Utility.TGSPDCL else names.singleOrNull()
     val uncertain = found.filter { (field, options) -> options.size > 1 && field !in values }.keys.toMutableSet()
+    val derived = mutableMapOf<BillField, String>()
     if (utility == Utility.TGSPDCL || thermal) {
-        readTelangana(lines, values, uncertain)
+        readTelangana(lines, values, uncertain, derived)
         checkMultiplier(values)
-    }
+    } else deriveOpening(values, uncertain, derived)
     if (BillField.MULTIPLIER in found && BillField.MULTIPLIER !in values) uncertain.add(BillField.MULTIPLIER)
-    return BillPage(values, utility, if (estimated) false else if (lines.any(ACTUAL::containsMatchIn)) true else null, uncertain)
+    val suggestions = misreadProtection(values)
+    return BillPage(values, utility, if (estimated) false else if (lines.any(ACTUAL::containsMatchIn)) true else null,
+        uncertain, suggestions, derived)
 }
 
 private val LOAD = Regex("""(\d+(?:\.[\dOo]{1,2})?)KW""", RegexOption.IGNORE_CASE)
@@ -264,5 +276,121 @@ fun parseDate(text: String): LocalDate? {
 
 fun showDate(date: LocalDate) = "%02d-%02d-%d".format(java.util.Locale.ROOT, date.dayOfMonth, date.monthValue, date.year)
 
-fun parseNumber(text: String): BigDecimal? =
-    text.trim().replace(",", "").takeIf { Regex("""-?\d{1,9}(\.\d{1,4})?""").matches(it) }?.toBigDecimal()
+fun parseNumber(text: String?): BigDecimal? =
+    text?.trim()?.replace(",", "")?.takeIf { Regex("""-?\d{1,9}(\.\d{1,4})?""").matches(it) }?.toBigDecimal()
+
+/** The company is asked for only when the page does not name one; the phone's place picks first. */
+internal fun utilityFromPlace(place: Place?): Utility? {
+    if (place == null) return null
+    val centres = listOf(Utility.TGSPDCL to (17.9 to 79.2), Utility.MSEDCL to (18.9 to 76.8),
+        Utility.PVVNL to (27.2 to 80.9), Utility.APSPDCL to (15.9 to 80.2))
+    var best: Pair<Utility, Pair<Double, Double>>? = null
+    var bestDistance = Double.MAX_VALUE
+    for ((utility, centre) in centres) {
+        val dLat = place.latitude - centre.first
+        val dLon = place.longitude - centre.second
+        val distance = dLat * dLat + dLon * dLon
+        if (distance < bestDistance) { bestDistance = distance; best = utility to centre }
+    }
+    // Farther than a state wide, and the guess misleads more than it helps.
+    return best?.takeIf { bestDistance < 16.0 }?.first
+}
+
+// Digits a scanner keeps confusing with each other. One swap per line is an OCR misread.
+private val MISREAD_GROUPS = listOf(setOf('0', '3', '8', '6', '9'), setOf('1', '7'), setOf('5', '6', '8'))
+private val MISREAD_BY: Map<Char, Set<Char>> = MISREAD_GROUPS.flatMap { group ->
+    group.map { it to (group - it) }
+}.toMap()
+
+/** Every value one confused digit away from [raw], as it would be printed. */
+internal fun misreadCandidates(raw: String): List<String> {
+    val plain = parseNumber(raw)?.toPlainString() ?: return emptyList()
+    if (',' in raw) return emptyList()
+    val out = mutableListOf<String>()
+    for (index in plain.indices) {
+        for (alternative in MISREAD_BY[plain[index]].orEmpty()) {
+            out += plain.replaceRange(index, index + 1, alternative.toString())
+        }
+    }
+    return out.distinct()
+}
+
+// The printed total is the one figure on the bill that must be right. When the lines around it
+// do not sum to it, a single-character read error in one or two of them is the first explanation.
+private val SUM_TERMS = (MONEY - BillField.PAYABLE) + BillField.PP_TRUE_UP + BillField.OTHER
+
+internal fun misreadProtection(values: Map<BillField, String>): List<Suggestion> {
+    val payable = parseNumber(values[BillField.PAYABLE]) ?: return emptyList()
+    // A rounding line only holds a rupee of change. A larger figure on that line is read wrong, so it
+    // is left out of the sum; a remainder under a rupee stays explainable when the line exists.
+    val roundingLine = values[BillField.ROUNDING] != null
+    fun usable(field: BillField, value: BigDecimal) =
+        field != BillField.ROUNDING || value.abs() < BigDecimal.ONE
+    val terms = SUM_TERMS.mapNotNull { field ->
+        val raw = values[field] ?: return@mapNotNull null
+        val parsed = parseNumber(raw) ?: return@mapNotNull null
+        if (!usable(field, parsed)) return@mapNotNull null
+        field to parsed
+    }
+    fun sum(): BigDecimal = terms.sumOf { (field, value) ->
+        if (field == BillField.CREDITS) value.negate() else value
+    }
+    val baseline = sum()
+    val acceptable: (BigDecimal) -> Boolean = { total ->
+        total.compareTo(payable) == 0 || (roundingLine && (total - payable).abs() < BigDecimal.ONE)
+    }
+    if (acceptable(baseline)) return emptyList()
+    // The printed total read wrong is a misread like any other.
+    for (candidate in misreadCandidates(values[BillField.PAYABLE]!!)) {
+        if (parseNumber(candidate)!!.compareTo(baseline) == 0)
+            return listOf(Suggestion(BillField.PAYABLE, values[BillField.PAYABLE]!!, candidate))
+    }
+    val edits = terms.flatMap { (field, original) ->
+        misreadCandidates(original.toPlainString()).mapNotNull { candidate ->
+            val corrected = parseNumber(candidate) ?: return@mapNotNull null
+            if (corrected.compareTo(original) == 0) null else Suggestion(field, original.toPlainString(), corrected.toPlainString())
+        }
+    }
+    val solving = mutableListOf<List<Suggestion>>()
+    for (single in edits) {
+        val fix = swap(terms, payable, acceptable, single, null)
+        if (fix.isNotEmpty()) solving += fix
+    }
+    for (first in edits) for (second in edits) {
+        if (second.field == first.field) continue
+        val fix = swap(terms, payable, acceptable, first, second)
+        if (fix.isNotEmpty()) solving += fix
+    }
+    // Several swaps can balance the page; prefer the ones the utility's own rates expect.
+    val tariff = values[BillField.CATEGORY].orEmpty()
+    val units = parseNumber(values[BillField.UNITS])
+    fun distance(field: BillField, correct: BigDecimal): BigDecimal? {
+        val expected = when {
+            values[field] == null -> return null
+            field == BillField.FIXED && (tariff.startsWith("1A", true) || tariff.isBlank()) -> BigDecimal("10.00")
+            field == BillField.CUSTOMER -> BigDecimal("40.00")
+            field == BillField.CREDITS -> BigDecimal.ZERO
+            field == BillField.ENERGY && units != null && units <= 100.toBigDecimal() -> units.multiply(BigDecimal("1.95"))
+            else -> return null
+        }
+        return (correct - expected).abs()
+    }
+    return solving.minWithOrNull(compareBy(
+        { list: List<Suggestion> -> list.sumOf { distance(it.field, parseNumber(it.correct)!!) ?: BigDecimal.valueOf(100) } }
+    )).orEmpty()
+}
+
+private fun swap(
+    terms: List<Pair<BillField, BigDecimal>>, payable: BigDecimal,
+    acceptable: (BigDecimal) -> Boolean, one: Suggestion, other: Suggestion?
+): List<Suggestion> {
+    val changed = terms.map { (field, original) ->
+        field to when (field) {
+            one.field -> parseNumber(one.correct)!!
+            other?.field -> parseNumber(other.correct)!!
+            else -> original
+        }
+    }
+    val total = changed.sumOf { (field, value) -> if (field == BillField.CREDITS) value.negate() else value }
+    return if (acceptable(total)) listOfNotNull(one, other).sortedBy { it.field.name } else emptyList()
+}

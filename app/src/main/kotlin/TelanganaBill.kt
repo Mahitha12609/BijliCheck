@@ -15,8 +15,12 @@ private val moneyLines = mapOf(
     ROUNDING to """loss\s*/\s*gain""",
     FUEL to """FSA\s*/\s*FCA(?:\s+charges?)?""",
     CREDITS to """(?:govt\.?\s+)?subsidy""",
-    OTHER to """(?:adjustment|other charges?|interest on ED|surcharge|ACD due)"""
+    OTHER to """(?:adjustment|other charges?|interest on ED|surcharge)"""
 ).mapValues { receipt("""^${it.value}\s*[:=]?\s*(.*)$""") }
+// Arrears count only from lines that say so. Interest on CD, court cases, deposits and
+// development charges are separate items and must never enter the arrears sum.
+private val acdDue = receipt("""^ACD\s+due\s*[:=]?\s*(.*)$""")
+private val totalArrears = receipt("""^total\s+arrears?\s*[:=]?\s*(.*)$""")
 
 private val finalDue = receipt("""^(?:total\s+(?:amount\s+)?due|(?:net|total)\s+payable)\s*[:=]?\s*(.*)$""")
 private val subtotal = receipt("""^bill\s+amount\s*[:=]?\s*(.*)$""")
@@ -32,7 +36,8 @@ internal fun looksLikeTelangana(lines: List<String>) =
         lines.any { usageRow.matches(it) } && lines.any { category.containsMatchIn(it) }
 
 // Never use the historical FY units beneath a true-up line as this cycle's consumption.
-internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, String>, uncertain: MutableSet<BillField>) {
+internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, String>, uncertain: MutableSet<BillField>,
+                            derived: MutableMap<BillField, String> = mutableMapOf()) {
     val fields = mutableMapOf<BillField, MutableSet<String>>()
     val due = mutableListOf<String?>()
     val amounts = mutableListOf<String?>()
@@ -100,6 +105,9 @@ internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, St
                 sums.getOrPut(ARREARS) { mutableListOf() } += money(rawAmount)
             }
         }
+        (totalArrears.matchEntire(line) ?: acdDue.matchEntire(line))?.let {
+            sums.getOrPut(ARREARS) { mutableListOf() } += money(it.groupValues[1])
+        }
         for ((field, regex) in moneyLines) {
             val match = regex.matchEntire(line) ?: continue
             val number = money(match.groupValues[1])
@@ -125,5 +133,25 @@ internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, St
         val value = candidates.singleOrNull()
         if (value != null && field !in uncertain) values[field] = value else uncertain += field
     }
+    // A one-row readings table can leave the previous reading unreadable. Present minus units, divided by
+    // the multiplier, is what the previous row must have said when the meter is read on both dates.
+    deriveOpening(values, uncertain, derived)
     uncertain.forEach(values::remove)
+}
+
+/** Missing previous reading: present minus units over the multiplier, marked as derived. */
+internal fun deriveOpening(
+    values: MutableMap<BillField, String>, uncertain: MutableSet<BillField>, derived: MutableMap<BillField, String>
+) {
+    if (OPENING in values || OPENING in uncertain) return
+    if (CLOSING !in values || UNITS !in values || MULTIPLIER !in values) return
+    val closing = parseNumber(values[CLOSING]) ?: return
+    val units = parseNumber(values[UNITS]) ?: return
+    val mf = parseNumber(values[MULTIPLIER])?.takeIf { it.signum() > 0 } ?: return
+    val opening = closing - units.divide(mf, 3, java.math.RoundingMode.HALF_UP)
+    if (opening.signum() >= 0) {
+        val whole = opening.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString()
+        values[OPENING] = whole
+        derived[OPENING] = whole
+    }
 }

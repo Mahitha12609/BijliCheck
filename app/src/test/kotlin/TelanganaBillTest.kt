@@ -149,4 +149,43 @@ class TelanganaBillTest {
         assertEquals(Utility.TGSPDCL, parse(listOf("IGSPDCL") + receipt.drop(1)).utility)
         assertNull(parse(receipt + "MSEDCL").utility)
     }
+
+    // A correct thermal bill misread by the scanner: fixed 10→13, customer 40→43, a phantom 16.80 on the
+    // Interest-on-CD line, rounding -0.40→-8.40 and the previous reading row missed entirely.
+    @Test fun ocrMisreadsAskForTwoChecksThenTheConfirmedBillPasses() {
+        val pg = parse(listOf(
+            "TGSPDCL", "LT-ELECTRICITY", "BILL-CUM NOTICE", "Cat:1A DOMESTIC",
+            "Contracted Load 1.03 KW", "Meter No.00098765(IR)", "MF: 1.00 Ph:1", "PF: 1.0",
+            "Date Sts Rdg(KWH)", "Present 06/12/26 01 5201",
+            "Units: 40 Days: 30", "Recorded MD 0.86 KW",
+            "Energy Charges 78.00", "Fixed Charges 13.00", "Customer Charges 43.00",
+            "Electricity Duty 2.40", "PP TRUEUP Charges 30.00",
+            "FY-2022-23 Units 60 @50P", "Subsidy 0.00", "Adjustment 0.00",
+            "Interest on CD 16.80", "Loss/Gain -8.40", "Bill Amount 160.00",
+            "Arrears", "Arrears as on 31-03-26 0.00", "Arrears after 01-04-26 0.00",
+            "ACD Due 0.00", "Total Due 160.00", "Due Date 20-12-2026"
+        ))
+        assertEquals(Utility.TGSPDCL, pg.utility)
+        // The missing previous row is derived from present minus units and marked as derived.
+        assertEquals("5161", pg.values[OPENING])
+        assertTrue(OPENING in pg.derived)
+        // Interest-on-CD is not arrears, and the oversized rounding is not a usable line.
+        assertEquals("0.00", pg.values[ARREARS])
+        assertEquals("0.00", pg.values[OTHER])
+        assertFalse(pg.suggestions.any { it.field == ARREARS })
+        // Exactly the two digit swaps that make the lines add up to the printed total.
+        assertEquals(2, pg.suggestions.size)
+        val fixes = pg.suggestions.associate { it.field to it.correct }
+        assertEquals("10.00", fixes[FIXED])
+        assertEquals("40.00", fixes[CUSTOMER])
+        // With the true values confirmed (load included), the verdict is a pass, not a mismatch.
+        val entry = BillEntry(pg.values + fixes + (LOAD to "1.00") + (FROM to "06-11-2026"), pg.utility, Supply.HOME,
+            actualReading = true, everyCharge = true)
+        assertTrue(entry.ready)
+        val result = checkBill(entry, "misread", emptyList())
+        assertTrue("wrong: $result", result.wrong.isEmpty())
+        assertTrue(result.right.filterIsInstance<Line.Engine>().any { it.finding.check == Check.BILL_SUM })
+        assertTrue(result.right.filterIsInstance<Line.Engine>().any { it.finding.check == Check.CHARGE })
+        assertTrue(result.ask.isEmpty())
+    }
 }

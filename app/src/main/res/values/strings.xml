@@ -450,7 +450,13 @@
     <string name="bill_hide_charges">Hide charge details</string>
     <string name="bill_show_charges">Review charges and adjustments</string>
     <string name="bill_review_charges">%1$d amounts entered. Review them before confirming the total.</string>
-    <string name="tg_checks">TGSPDCL · Check meter readings and the sum of charges. Telangana tariff rates are unavailable.</string>
+    <string name="tg_checks">TGSPDCL · Meter readings, the sum of charges and the Telangana tariff are checked.</string>
+    <string name="misread_title">Please check %1$d value(s)</string>
+    <string name="misread_note">A digit read wrong on the photo can make a correct bill look wrong.</string>
+    <string name="misread_line">We read %1$s as %2$s — is it %3$s?</string>
+    <string name="misread_confirm">Yes, it is %1$s</string>
+    <string name="misread_no">No, %1$s is right</string>
+    <string name="derived_reading">Taken from present minus units. Check it on the bill.</string>
     <string name="tg_category">Printed category</string>
     <string name="tg_true_up">PP true-up (₹)</string>
     <string name="skip_charge_sum">Skip the charge total check</string>

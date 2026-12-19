@@ -449,7 +449,13 @@
     <string name="bill_hide_charges">शुल्क विवरण छिपाएँ</string>
     <string name="bill_show_charges">शुल्क और समायोजन देखें</string>
     <string name="bill_review_charges">%1$d राशियाँ दर्ज हैं। कुल की पुष्टि से पहले उन्हें जाँचें।</string>
-    <string name="tg_checks">TGSPDCL · रीडिंग और शुल्क का जोड़ जाँचें। तेलंगाना की दरें उपलब्ध नहीं हैं।</string>
+    <string name="tg_checks">TGSPDCL · रीडिंग, शुल्क का जोड़ और तेलंगाना की दरें जाँची जाती हैं।</string>
+    <string name="misread_title">कृपया %1$d मात्रा जाँचें</string>
+    <string name="misread_note">फ़ोटो में गलत पढ़ा अंक सही बिल को गलत दिखा सकता है।</string>
+    <string name="misread_line">हमने %1$s को %2$s पढ़ा — क्या यह %3$s है?</string>
+    <string name="misread_confirm">हाँ, यह %1$s है</string>
+    <string name="misread_no">नहीं, %1$s सही है</string>
+    <string name="derived_reading">वर्तमान में से यूनिट घटाकर निकाला गया। बिल पर जाँचें।</string>
     <string name="tg_category">बिल पर छपी श्रेणी</string>
     <string name="tg_true_up">पीपी ट्रू-अप (₹)</string>
     <string name="skip_charge_sum">शुल्क के जोड़ की जाँच छोड़ें</string>

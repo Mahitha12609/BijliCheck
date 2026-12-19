@@ -40,6 +40,9 @@
 | TGSPDCL tariff | ✅ Done |
 | Recorded MD + MD-exceeds-contracted TIP | ✅ Done |
 | TGSPDCL tariff wired in checkBill path | ✅ Done |
+| OCR misread guard ("Please check N values" confirm) | ✅ Done |
+| Utility auto-detect + GPS preselect | ✅ Done |
+| Arrears/rounding label rules + previous-reading derivation | ✅ Done |
 | Sample demo | PENDING |
 | Device testing | PENDING |
 | Release APK | PENDING |
