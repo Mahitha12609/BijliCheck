@@ -8,6 +8,8 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -214,7 +216,8 @@ class VisionOnPhoneTest {
                 layout(0, 0, 1000, 1500)
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
-                        view.postDelayed({ height = view.contentHeight; loaded.countDown() }, 1500)
+                        // The view is not on screen, so its own postDelayed would never run.
+                        Handler(Looper.getMainLooper()).postDelayed({ height = view.contentHeight; loaded.countDown() }, 1500)
                     }
                 }
                 loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
