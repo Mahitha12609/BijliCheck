@@ -212,7 +212,11 @@ private fun joinFixed(findings: List<Finding>): List<Finding> {
     val observed = sum { it.observed }
     val expected = sum { it.expected }
     val joined = fixed.copy(
-        status = if (observed.compareTo(expected) == 0) Status.MATCH else fixed.status.takeIf { it == Status.REVIEW } ?: Status.DIFFERENCE,
+        status = when {
+            fixed.status == Status.REVIEW -> Status.REVIEW
+            observed.compareTo(expected) == 0 -> Status.MATCH
+            else -> Status.DIFFERENCE
+        },
         observed = observed.toPlainString(), expected = expected.toPlainString(), difference = observed - expected
     )
     return findings.mapNotNull { if (it === fixed) joined else it.takeIf { it !in parts } }

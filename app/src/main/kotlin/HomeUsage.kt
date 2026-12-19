@@ -105,7 +105,15 @@ private fun BillEntry.dearerAbove(start: LocalDate): List<Int> =
         .filter { (a, b) -> b.unitRate > a.unitRate }.mapNotNull { (_, b) -> b.slabStartExclusiveKWh }
 
 fun homeUsage(all: List<MeterReading>, bill: BillEntry?, now: Instant): HomeUsage {
-    return usageForMeter(sameMeter(all.sortedBy { it.at }), bill, now)
+    val sorted = all.sortedBy { it.at }
+    val matched = sameMeter(sorted)
+    // Keep unlinked photos available for inspection without deriving intervals from them.
+    val unlinked = sorted.filter { it.serial.meterKey() == null }
+    val usage = usageForMeter(matched, bill, now)
+    if (unlinked.isEmpty() && matched.isNotEmpty()) return usage
+    val extra = if (matched.isEmpty()) sorted else unlinked
+    val rows = usage.rows + extra.map { UsageRow(it, null, null, null) }
+    return usage.copy(rows = rows.sortedByDescending { it.reading.at })
 }
 
 private fun usageForMeter(shown: List<MeterReading>, candidate: BillEntry?, now: Instant): HomeUsage {
