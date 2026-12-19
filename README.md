@@ -12,7 +12,7 @@ adb install -r submission\BijliCheck.apk
 
 Open **BijliCheck → Try a sample investigation**. Tap **Continue** three times, review the heater hours, then choose **See diagnosis → See what to do**. The fictional bills go from 240 units in 30 days to 324 in 36. At the old daily rate, six extra days add 48 units. One extra unit per day for 36 days adds 36 more. The heater could explain the latter. Its actual consumption was never measured. This example stays in memory and supplies no camera, OCR or screening results.
 
-For your own case choose **Investigate high bill**. Check the numbers after capture, select a comparable earlier bill only if the consumer account matches, add dated readings and describe changes at home. You can skip history, readings and household estimates. A reviewed current bill is required. Typed readings are saved separately and can be reselected for the same meter. Household answers and findings are temporary. Save photos for lasting evidence. See the [demo guide](docs/DEMO_GUIDE.md).
+For your own case choose **Investigate high bill**. Check the numbers after capture, select a comparable earlier bill only if the consumer account matches, add dated readings and describe changes at home. You can skip history, readings and household estimates. A reviewed current bill is required. Typed readings are saved separately and can be reselected for the same meter. An optional saved appliance stores name, watts and current hours per meter and utility. Use, edit or delete it in step four. Other answers and findings are temporary. Save photos for lasting evidence. See the [demo guide](docs/DEMO_GUIDE.md).
 
 ## Build and architecture
 
@@ -62,7 +62,7 @@ The app has no internet permission, and ML Kit's usage reporting is removed in t
 
 ## Round 2 validation and limits
 
-The final offline debug build passed 122 app and 5 billing tests, plus 4 separate reference checks. Android lint reported 0 errors and 40 warnings. The instrumentation APK compiled with 12 tests. No connected phone was available to run it. Real OCR accuracy, pulse counting, screen layouts, printing and accessibility still need device checks.
+The final offline debug build passed 124 app and 5 billing tests, plus 4 separate reference checks. Android lint reported 0 errors and 40 warnings. The instrumentation APK compiled with 12 tests. No connected phone was available to run it. Real OCR accuracy, pulse counting, screen layouts, printing and accessibility still need device checks.
 
 Use local media up to 200 MiB. Typed readings are excluded from photo forecasts and complaint proof. Consumer accounts are confirmed by the user. UP effective dates, Andhra rates and a Maharashtra rate conflict limit pricing. This prototype has no new tariff feed, voice assistant or replacement audit. It relies on the Android device lock. Private media can retain location metadata. Only share reviewed letters and attachments.
 
@@ -70,3 +70,6 @@ Use local media up to 200 MiB. Typed readings are excluded from photo forecasts 
 - [Review dispositions](docs/FINAL_UI_REVIEW.md) and [phone test record](docs/DEVICE_TEST_CHECKLIST.md)
 - [Judge demo](docs/DEMO_SCRIPT.md), [team pitch](docs/TEAM_PITCH.md) and [questions](docs/JUDGE_QA.md)
 - [Contribution history](CONTRIBUTIONS.md)
+
+
+[Top 15 readiness](docs/TOP15_READINESS.md) · [Proposal compliance](docs/PROPOSAL_COMPLIANCE.md) · [Field worksheets](docs/REAL_WORLD_TEST_RESULTS.md) · [Business viability](docs/BUSINESS_VIABILITY.md)

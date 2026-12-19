@@ -14,7 +14,7 @@
 
 **How do you keep accounts separate?** The guided comparison requires a known matching serial, utility, non-overlapping dates and user confirmation of the consumer account. There is no independent account lookup. Avoid replacement meters, register changes and unknown multipliers. Tests must match the bill serial and period. Missing evidence limits the conclusions.
 
-**What is saved?** Private files store approved media and records. Typed observations appear in Records. Household answers and findings are temporary. Reopen saved inputs to recalculate. The app requests no internet access. Android backup is disabled. There is no separate PIN or app-level encryption. Media can contain metadata. Location on tests is optional. Protect the phone and review any evidence before printing or sharing.
+**What is saved?** Private files store approved media and records. Typed observations appear in Records. An optional saved appliance stores name, watts and current hours per meter and utility. Use, edit or delete it in step four. Other answers and findings are temporary. Reopen saved inputs to recalculate. The app requests no internet access. Android backup is disabled. There is no separate PIN or app-level encryption. Media can contain metadata. Location on tests is optional. Protect the phone and review any evidence before printing or sharing.
 
 **Can it file my case?** You choose points and photos, edit the letter and use Android printing for PDF. Videos can be referenced. Text sharing opens another app. The utility receives nothing automatically.
 

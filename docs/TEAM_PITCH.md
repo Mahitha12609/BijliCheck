@@ -16,6 +16,6 @@ Show the sample diagnosis and action.
 
 “Usage rose from 240 to 324 units. Six extra billing days explain 48 units at the earlier daily rate. Higher daily use explains the other 36. One more hour a day on a kilowatt heater could account for that. The family can check by recording daily use for a week.
 
-Our phone reads labels, examines segmented digits and screens LED footage offline. Unclear measurements need review. Some tariffs are provisional. When there’s a supported concern, the household can prepare a letter, check the evidence and choose what to share. They leave with a specific question and a way to test it.”
+Our phone reads labels, examines segmented digits and screens LED footage offline. Unclear measurements need review. Some tariffs are provisional. When there’s a supported concern, the household can prepare a letter, check the evidence and choose what to share. We want to keep household use free and test whether consumer groups will fund training and tariff updates.”
 
 Rehearse the handoff with the sample open. Avoid population statistics, field accuracy claims and tariff guarantees. Consult the [judge questions](JUDGE_QA.md) for limits.
