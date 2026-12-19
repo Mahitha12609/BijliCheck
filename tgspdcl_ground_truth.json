@@ -1,0 +1,81 @@
+{
+  "_about": "Golden test data for BijliCheck Bill X-ray. Values hand-read from three real TGSPDCL bills dated 2026-12-06 (Telangana). Use as unit-test fixtures and as the OCR accuracy reference.",
+  "tariff_TGSPDCL_LT_I_domestic": {
+    "source": "TGSPDCL Retail Supply Tariff Schedule (tgsouthernpower.org, tariff files 65/69)",
+    "category_rule": "Pick category from units in the bill: <=100 -> LT-I(A); 101-200 -> LT-I(B)(i); >200 -> LT-I(B)(ii)",
+    "energy_slabs": {
+      "LT-I(A)":     [{"from": 0, "to": 50, "rate": 1.95}, {"from": 51, "to": 100, "rate": 3.10}],
+      "LT-I(B)(i)":  [{"from": 0, "to": 100, "rate": 3.40}, {"from": 101, "to": 200, "rate": 4.80}],
+      "LT-I(B)(ii)": [{"from": 0, "to": 200, "rate": 5.10}, {"from": 201, "to": 300, "rate": 7.70}, {"from": 301, "to": 400, "rate": 9.00}, {"from": 401, "to": 800, "rate": 9.50}, {"from": 801, "to": null, "rate": 10.00}]
+    },
+    "fixed_charge_per_kW": 10,
+    "customer_charge_by_units": [{"upto": 50, "amount": 40}, {"upto": 100, "amount": 70}, {"upto": 200, "amount": 90}],
+    "_customer_charge_note": "Only the three slabs confirmed by these bills. Check the tariff order before adding slabs above 200 units.",
+    "electricity_duty_per_unit": 0.06,
+    "true_up": "Not derivable from the tariff. Show as 'cannot verify - ask utility', never as an error.",
+    "total_rounding": "Bill total = sum of lines rounded to nearest rupee"
+  },
+  "bills": [
+    {
+      "id": "M1", "meter_make": "HPL Electric", "meter_number": "3805890", "bill_number": "2737",
+      "phase": "three", "contracted_load_kW": 5, "billing_days": 30, "bill_date": "2026-12-06",
+      "previous_reading": 3736, "current_reading": 3796, "units": 60,
+      "lines": {"energy": 128.50, "fixed": 50.00, "customer": 70.00, "electricity_duty": 3.60, "true_up": 14.50},
+      "total_due": 267,
+      "expected_checks": {
+        "units_match_readings": "PASS (3796-3736=60)",
+        "category": "LT-I(A)",
+        "energy": "PASS (50x1.95 + 10x3.10 = 128.50)",
+        "fixed": "PASS (5 kW x 10 = 50)",
+        "customer": "PASS (51-100 units -> 70)",
+        "electricity_duty": "PASS (60 x 0.06 = 3.60)",
+        "true_up": "CANNOT_VERIFY",
+        "total": "PASS (266.60 -> 267)",
+        "overall_verdict": "Bill is consistent with tariff"
+      }
+    },
+    {
+      "id": "M2", "meter_make": "Avon", "meter_number": "6301189", "bill_number": "2736", "service_no_handwritten": "2241-2351",
+      "phase": "single", "contracted_load_kW": 1, "billing_days": 30, "bill_date": "2026-12-06",
+      "previous_reading": 15294, "current_reading": 15452, "units": 158,
+      "lines": {"energy": 618.40, "fixed": 19.40, "customer": 90.00, "electricity_duty": 9.48, "true_up": 102.00},
+      "total_due": 839,
+      "has_led_video": true,
+      "expected_checks": {
+        "units_match_readings": "PASS (15452-15294=158)",
+        "category": "LT-I(B)(i)",
+        "energy": "PASS (100x3.40 + 58x4.80 = 618.40)",
+        "fixed": "FLAG: billed 19.40 but 1 kW x 10 = 10.00. Equals 1.94 kW. Possibly billed on recorded maximum demand above contracted load. Ask utility; do NOT call it an error.",
+        "customer": "PASS (101-200 units -> 90)",
+        "electricity_duty": "PASS (158 x 0.06 = 9.48)",
+        "true_up": "CANNOT_VERIFY",
+        "total": "PASS (839.28 -> 839)",
+        "overall_verdict": "One item to ask about: fixed charge"
+      }
+    },
+    {
+      "id": "M3", "meter_make": "Avon", "meter_number": "6301664", "bill_number": "2735", "service_no_handwritten": "2241-2352",
+      "phase": "single", "contracted_load_kW": 1, "billing_days": 30, "bill_date": "2026-12-06",
+      "previous_reading": 5161, "current_reading": 5201, "units": 40,
+      "lines": {"energy": 78.00, "fixed": 10.00, "customer": 40.00, "electricity_duty": 2.40, "true_up": 30.00},
+      "total_due": 160,
+      "expected_checks": {
+        "units_match_readings": "PASS (5201-5161=40)",
+        "category": "LT-I(A)",
+        "energy": "PASS (40 x 1.95 = 78.00)",
+        "fixed": "PASS (1 kW x 10 = 10)",
+        "customer": "PASS (0-50 units -> 40)",
+        "electricity_duty": "PASS (40 x 0.06 = 2.40)",
+        "true_up": "CANNOT_VERIFY",
+        "total": "PASS (160.40 -> 160)",
+        "overall_verdict": "Bill is consistent with tariff"
+      }
+    }
+  ],
+  "planted_error_cases": [
+    {"base": "M3", "change": {"current_reading": 5221}, "expect": "FLAG units mismatch: readings give 60, bill says 40"},
+    {"base": "M1", "change": {"lines.energy": 148.50}, "expect": "FLAG energy overcharge of 20.00"},
+    {"base": "M2", "change": {"billing_days": 36}, "expect": "FLAG long billing cycle (36 days) may push into higher slab"},
+    {"base": "M3", "change": {"category_on_bill": "LT-II"}, "expect": "FLAG commercial category on a domestic connection"}
+  ]
+}

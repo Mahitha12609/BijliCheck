@@ -58,7 +58,7 @@ data class InvestigationResult(
     val nextAction: NextAction
 )
 
-// ── Helper extensions (match Codex SavedRecords.kt additions) ──
+// ── Helper extensions ──
 
 internal fun String?.meterKey(): String? = plainSerial(orEmpty()).takeUnless {
     it in setOf("", "NA", "NONE", "UNKNOWN", "NOTGIVEN", "NULL")
@@ -73,11 +73,11 @@ internal fun SavedTest.belongsTo(bill: BillEntry): Boolean {
     return serial.meterKey() == key && at.indiaDate() in from..to
 }
 
-// ── Preview engine (returns sensible demo results until Codex integrates) ──
+// ── Preview engine (returns sensible demo results until real engine integrates) ──
 
 /** Preview adapter for the investigation engine. Returns deterministic results
  *  based on available inputs. Replace with [investigate] from BillInvestigation.kt
- *  after the controlled Git merge. */
+ *  after the merge. */
 fun investigate(input: InvestigationInput): InvestigationResult {
     val bill = input.current.entry
     val curPeriod = periodOf(input.current)
