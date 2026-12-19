@@ -1,5 +1,7 @@
 # Top 15 readiness | iQOO Builders Cup Round 2
 
+> The artifact details below describe the earlier debug build. For the current signed submission candidate see the [release security audit](APK_SECURITY_AUDIT.md).
+
 **Decision — software candidate verified on the build host. Hold a claim of submission readiness until the physical workflow and final team video are reviewed.** The most persuasive proof is one household whose increase can be explained without reporting a fault. No official score, cutoff or selection probability can be inferred from repository evidence.
 
 The [organiser’s Round 2 rubric](https://iqoobuilderscup.reskilll.com/) confirms the weights below and permits any Android phone for the prototype. The finals use different criteria. These are evidence assessments, not awarded marks.
@@ -44,7 +46,7 @@ This is a source walkthrough plus JVM evidence. No observed participant or touch
 - Source commit **7e4c7ac**, feature/final-integration, preserving the original two-parent merge. No Gradle dependency changes. JDK 17, SDK 35, Gradle 8.9, populated offline cache. [Commands and artifacts](FINAL_INTEGRATION_REPORT.md).
 - Offline debug build successful in 1m 24s. App 124/124, billing 5/5, separate reference checks 4/4. Lint 0 errors and 40 warnings. Twelve device tests compiled, none run. ADB had no connected device. Hindi and English resource arguments agree for 434 localised keys. Product name shared. On-screen rendering remains unverified.
 - APK package bijlicheck.app, label BijliCheck, adaptive icon, v2 signature verified. Camera and optional location, no internet permission. DEX inspection found live investigation, preset, display, screening, letter and records code. Preview and prepaid classes absent.
-- Submission file `D:\BijliCheck-Final\submission\BijliCheck.apk` weighs 54,457,279 bytes. SHA-256 `19FE4445BF675BBA544219BC54A37A69814A32439BA8B7575E1B419662FF7A00`. Use this build for the recording.
+- Submission file `D:\BijliCheck-Final\submission\BijliCheck.apk` weighs 54,457,279 bytes. SHA-256 `19FE4445BF675BBA544219BC54A37A69814A32439BA8B7575E1B419662FF7A00`. Superseded for submission by the release candidate.
 
 ## Decision sequence before December 20
 

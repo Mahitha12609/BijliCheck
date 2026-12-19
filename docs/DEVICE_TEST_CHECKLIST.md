@@ -4,7 +4,7 @@
 
 ## Blocking checks before demonstration
 
-- [ ] Install with `adb install -r submission\BijliCheck.apk`. Verify launcher name, meter icon, portrait home, no immediate camera prompt. Record cold start time.
+- [ ] Check the [signed release](APK_SECURITY_AUDIT.md) and test submission/BijliCheck-release.apk on a clean phone with normal protections enabled. Stop and record any warning. Verify launcher name, meter icon, portrait home, no immediate camera prompt. Record cold start time.
 - [ ] Disable Wi-Fi and mobile data. On a profile with no records, complete **Try a sample investigation**. Check the fictional banner, 240/30 → 324/36, 8 → 9 per day, +48 and +36, total +84. Confirm a seven-day action. Return home. Records unchanged, no sample complaint.
 - [ ] Repeat after altering the heater hours. Verify the estimate changes and the bill totals stay fixed. Check Back from each step. Recreate the activity, then continue. A force-stop can discard the session.
 - [ ] Open **Investigate high bill** on empty history. Exercise current bill camera, deny permission, cancel picker, re-enter, use gallery, grant camera through settings. Check torch and retake. No crash or invented OCR.

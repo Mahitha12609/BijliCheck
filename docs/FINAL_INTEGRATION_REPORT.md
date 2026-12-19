@@ -1,5 +1,7 @@
 # BijliCheck Round 2 integration
 
+> The artifact details below describe the earlier debug build. For the current signed submission candidate see the [release security audit](APK_SECURITY_AUDIT.md).
+
 **Decision — built and verified on the host. Physical acceptance remains open.** This is a debug candidate for the December 20 submission. Neither successful compilation nor the sample establishes field performance.
 
 ## What changed

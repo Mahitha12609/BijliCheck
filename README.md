@@ -4,11 +4,7 @@
 
 ## Try it on an Android phone
 
-Requires Android 8.0 or later. Install the supplied debug APK from a trusted copy with USB debugging enabled.
-
-```powershell
-adb install -r submission\BijliCheck.apk
-```
+Requires Android 8.0 or later. The submission candidate is `submission/BijliCheck-release.apk`. Check the [APK audit and fingerprint](docs/APK_SECURITY_AUDIT.md) before installation. Keep security protections enabled. Stop if the phone flags it. A different signing key prevents installing over the earlier debug package. Preserve local records.
 
 Open **BijliCheck → Try a sample investigation**. Tap **Continue** three times, review the heater hours, then choose **See diagnosis → See what to do**. The fictional bills go from 240 units in 30 days to 324 in 36. At the old daily rate, six extra days add 48 units. One extra unit per day for 36 days adds 36 more. The heater could explain the latter. Its actual consumption was never measured. This example stays in memory and supplies no camera, OCR or screening results.
 
