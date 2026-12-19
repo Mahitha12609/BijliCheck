@@ -83,6 +83,30 @@ class SavedRecords(private val folder: File) {
         record.decimal("confirmed.kwh")?.let { MeterReading(id, record.getProperty("confirmed.serial"), at, it, record.flag(LEFT_OUT) == true) }
     }
 
+    // Date-only observations must never be mistaken for timestamped photos or used for forecasting.
+    fun manualReadings(): List<MeterReading> = records("typed") { id, _, record ->
+        val key = record.getProperty("serial").meterKey() ?: return@records null
+        val day = record.getProperty("day")?.let(LocalDate::parse) ?: return@records null
+        val units = record.decimal("kwh")?.takeIf { it.signum() >= 0 } ?: return@records null
+        MeterReading(id, key, day.atStartOfDay(INDIA).toInstant(), units)
+    }
+
+    @Synchronized
+    fun keepManual(reading: MeterReading, now: Instant): String {
+        val serial = requireNotNull(reading.serial.meterKey())
+        require(reading.kwh.signum() >= 0 && reading.at.indiaDate() <= now.indiaDate())
+        Files.createDirectories(folder.toPath())
+        var stamp = now
+        while (file("typed-${STAMP.format(stamp)}.properties").exists()) stamp = stamp.plusMillis(1)
+        val id = "typed-${STAMP.format(stamp)}"
+        write(file("$id.properties"), Properties().apply {
+            setProperty("serial", serial)
+            setProperty("day", reading.at.indiaDate().toString())
+            setProperty("kwh", reading.kwh.toPlainString())
+        })
+        return id
+    }
+
     /** For a reading the user sees is wrong. The photo and its record are kept. */
     fun leaveOut(id: String, leaveOut: Boolean) {
         val file = file("$id.properties")

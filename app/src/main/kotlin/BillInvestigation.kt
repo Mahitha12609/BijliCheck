@@ -247,7 +247,7 @@ private class Investigation(private val input: InvestigationInput, private val l
         if (measuredRise != billedRise) {
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
                 text("Meter changes of $before in ${old.days} days and $after in ${now.days} days show a different daily trend from the bills.", "मीटर पर ${old.days} दिनों में $before और ${now.days} दिनों में $after यूनिट बढ़ीं। यह रोज़ाना बदलाव बिलों से अलग है।"),
-                text("Photo times may differ from utility readings. Confirm both multipliers and the register.", "फ़ोटो और कंपनी की रीडिंग का समय अलग हो सकता है। दोनों गुणक और रजिस्टर जाँचें।"),
+                text("Your reading time may differ from the utility reading time. Confirm both multipliers and the register.", "आपकी और कंपनी की रीडिंग का समय अलग हो सकता है। दोनों गुणक और रजिस्टर जाँचें।"),
                 NextAction.VERIFY_READING, sources)
         }
     }

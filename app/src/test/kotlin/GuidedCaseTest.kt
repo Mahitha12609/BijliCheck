@@ -97,4 +97,14 @@ class GuidedCaseTest {
         ObjectOutputStream(bytes).use { it.writeObject(state) }
         assertEquals(state, ObjectInputStream(bytes.toByteArray().inputStream()).use { it.readObject() })
     }
+
+    @Test fun galleryLimitStopsTheStreamBeforeWritingExcessBytes() {
+        val bytes = ByteArray(65537)
+        val output = ByteArrayOutputStream()
+        copyGallery(bytes.inputStream(), output, bytes.size.toLong())
+        assertEquals(bytes.size, output.size())
+        output.reset()
+        assertThrows(IOException::class.java) { copyGallery(bytes.inputStream(), output, 65536L) }
+        assertEquals(65536, output.size())
+    }
 }

@@ -59,7 +59,8 @@ data class Saved(
     val bills: List<SavedBill> = emptyList(),
     val tests: List<SavedTest> = emptyList(),
     val letters: List<SavedLetter> = emptyList(),
-    val appliances: List<HomeAppliance> = emptyList()
+    val appliances: List<HomeAppliance> = emptyList(),
+    val manual: List<MeterReading> = emptyList()
 )
 
 private enum class Screen { LIST, USAGE, SAVINGS, LETTER }
@@ -72,7 +73,7 @@ fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> U
     var saved by remember { mutableStateOf<Saved?>(null) }
     LaunchedEffect(changes) {
         saved = withContext(Dispatchers.IO) {
-            Saved(records.readings(), records.bills(), records.tests(), records.letters(), records.appliances())
+            Saved(records.readings(), records.bills(), records.tests(), records.letters(), records.appliances(), records.manualReadings())
         }
     }
     fun change(action: () -> Unit) {
@@ -122,6 +123,13 @@ internal fun RecordList(
         LinkRow(stringResource(R.string.usage_title), stringResource(R.string.usage_about), onUsage)
         LinkRow(stringResource(R.string.savings_title), stringResource(R.string.savings_about), onSavings)
         LinkRow(stringResource(R.string.letter_title), stringResource(R.string.letter_about)) { onLetter(null) }
+        if (all.manual.isNotEmpty()) {
+            Heading(R.string.typed)
+            Hint(stringResource(R.string.manual_history))
+            for (reading in all.manual.sortedByDescending { it.at }) {
+                Fact("${reading.serial} · ${shortDate(reading.at.indiaDate())}", "${reading.kwh} kWh")
+            }
+        }
         if (all.letters.isEmpty()) return@Page
         Heading(R.string.letters_heading)
         for (letter in all.letters) {

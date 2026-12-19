@@ -103,6 +103,8 @@ private fun BillEntry.dearerAbove(start: LocalDate): List<Int> =
     (calculate(start, 1000.toBigDecimal()) as? Result.Calculation)?.lines.orEmpty()
         .filter { it.charge == Charge.ENERGY }.zipWithNext()
         .filter { (a, b) -> b.unitRate > a.unitRate }.mapNotNull { (_, b) -> b.slabStartExclusiveKWh }
+        // A disputed higher slab must not hide a verified lower threshold.
+        .filter { threshold -> monthlyCharges(start, (threshold + 1).toBigDecimal()) != null }
 
 fun homeUsage(all: List<MeterReading>, bill: BillEntry?, now: Instant): HomeUsage {
     val sorted = all.sortedBy { it.at }

@@ -1,6 +1,9 @@
 package bijlicheck.vision.camera
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import java.io.IOException
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalConfiguration
 import bijlicheck.billing.xray.Language
@@ -69,7 +72,8 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
     var priorId by rememberSaveable { mutableStateOf(example?.bills?.last()?.id) }
     var confirmed by rememberSaveable { mutableStateOf(sample) }
     var selected by rememberSaveable { mutableStateOf<List<String>>(example?.readings.orEmpty().map { it.id }) }
-    var manual by rememberSaveable { mutableStateOf<ManualObservation?>(null) }
+    val scope = rememberCoroutineScope()
+    var writing by remember { mutableStateOf(false) }
     var answers by rememberSaveable { mutableStateOf(if (sample) sampleAnswers(heater) else ChangeAnswers()) }
     var capturing by rememberSaveable { mutableStateOf(false) }
     var letter by rememberSaveable { mutableStateOf(false) }
@@ -85,14 +89,13 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
         priorId = null
         confirmed = false
         selected = arrayListOf()
-        manual = null
         answers = ChangeAnswers()
     }
 
     LaunchedEffect(refresh) {
         if (sample) return@LaunchedEffect
         val data = withContext(Dispatchers.IO) {
-            Saved(records.readings(), records.bills(), records.tests(), records.letters())
+            Saved(records.readings() + records.manualReadings(), records.bills(), records.tests(), records.letters())
         }
         snapshot = data
         val current = data.bills.find { it.id == currentId }
@@ -125,9 +128,9 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
         if (step == InvStep.CURRENT_BILL) onClose()
         else step = InvStep.entries[step.ordinal - 1]
     }
-    BackHandler(onBack = ::back)
+    BackHandler { if (!writing) back() }
     val data = snapshot
-    if (data == null || pending != null) {
+    if (data == null || pending != null || writing) {
         Page({}) { Hint(stringResource(R.string.inv_computing)) }
         return
     }
@@ -141,7 +144,7 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
         }
         return
     }
-    val input = current?.let { guidedInput(data, it, prior, confirmed, selected.toSet(), manual, answers, today) }
+    val input = current?.let { guidedInput(data, it, prior, confirmed, selected.toSet(), null, answers, today) }
     if (letter && !sample && input != null) {
         // A typed observation has no photograph and must not be described as one.
         Letters(records, data.copy(bills = listOf(input.current),
@@ -172,9 +175,28 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
                 confirmed = sample
             }, { step = InvStep.READINGS }, ::back, capture, confirmed, { confirmed = it })
             InvStep.READINGS -> ReadingStep(data, current, selected.toSet(), { selected = ArrayList(it) },
-                manual, { typed ->
-                    selected = ArrayList(selected.filterNot { it.startsWith("typed-") } + "typed-${typed.date}")
-                    manual = typed
+                { typed ->
+                    val now = Instant.now()
+                    val reading = typed.forBill(current, now.indiaDate())
+                    if (reading == null) say(R.string.inv_reading_rejected)
+                    else {
+                        // Only select the record once the write succeeds.
+                        writing = true
+                        scope.launch {
+                            try {
+                                val id = withContext(Dispatchers.IO) { records.keepManual(reading, now) }
+                                if (currentId == current.id && step == InvStep.READINGS) {
+                                    pending = id
+                                    refresh++
+                                }
+                                say(R.string.saved)
+                            } catch (_: IOException) {
+                                say(R.string.error_capture)
+                            } finally {
+                                writing = false
+                            }
+                        }
+                    }
                 }, capture, { step = InvStep.CHANGES }, ::back)
             InvStep.CHANGES -> ChangesStep(answers, { answers = it }, { step = InvStep.DIAGNOSIS }, ::back, current.duration())
             InvStep.DIAGNOSIS -> DiagnosisStep(result, result == null, { step = InvStep.ACTION }, ::back, answers)
@@ -352,7 +374,7 @@ private fun PriorBillStep(
 @Composable
 private fun ReadingStep(
     all: Saved, current: SavedBill, readingIds: Set<String>,
-    onChange: (Set<String>) -> Unit, manual: ManualObservation?, onTyped: (ManualObservation) -> Unit,
+    onChange: (Set<String>) -> Unit, onTyped: (ManualObservation) -> Unit,
     capture: (() -> Unit)?, onNext: () -> Unit, onBack: () -> Unit
 ) {
     var manualEntry by rememberSaveable { mutableStateOf(false) }
@@ -363,7 +385,7 @@ private fun ReadingStep(
         }, { manualEntry = false })
         return
     }
-    val readings = (all.readings + listOfNotNull(manual?.forBill(current, Instant.now().indiaDate())))
+    val readings = all.readings
         .filter { !it.leftOut && current.entry.meterKey != null && it.serial.meterKey() == current.entry.meterKey }
         .sortedByDescending { it.at }
     Page(bottom = {

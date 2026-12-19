@@ -105,9 +105,9 @@
     <string name="save_bill">Save bill</string>
     <string name="result_wrong">This does not add up</string>
     <string name="result_ask">Ask about this bill</string>
-    <string name="result_right">No mistake found</string>
+    <string name="result_right">The checked items match</string>
     <string name="result_unchecked">Could not check this bill</string>
-    <string name="result_note">Not everything on a bill can be checked. See the end of this list for what was left out.</string>
+    <string name="result_note">This review cannot certify the bill. Check the items below and ask the supplier about uncertain charges.</string>
     <string name="group_wrong">Does not match</string>
     <string name="group_ask">Ask about</string>
     <string name="group_right">Matches</string>
@@ -170,7 +170,7 @@
     <string name="slightly_high_title">A little high, test again</string>
     <string name="slightly_low_title">A little low, test again</string>
     <string name="slightly_note">Just outside the expected range. Repeat it with another appliance before you decide anything.</string>
-    <string name="high_title">The meter may be running fast</string>
+    <string name="high_title">Screening suggests the meter may be fast</string>
     <string name="high_note">Make sure nothing else was on, then repeat it with another appliance. If it is high again, ask your electricity company for an official meter test.</string>
     <string name="low_title">The meter counted less than expected</string>
     <string name="low_note">Often the appliance was on a lower setting or is weaker than its label. Check that and test again.</string>
@@ -231,9 +231,9 @@
     <string name="basis_bill">What you would save in a month like your last bill.</string>
     <string name="basis_units">What you would save in 30 days.</string>
     <string name="appliance_line">%1$s W, from %2$s to %3$s hours a day</string>
-    <string name="together">All together</string>
-    <string name="savings_hint">Before taxes, using the published rates for your connection. An AC or fridge switches on and off, so it saves less than its label suggests.</string>
-    <string name="units_hint">To see rupees, save a bill in the Bill tab. Some connections cannot be priced.</string>
+    <string name="together">If all changes are possible</string>
+    <string name="savings_hint">Estimates before tax. Rupees are hidden for uncertain rates. Enter each appliance once. Cooling appliances cycle on and off.</string>
+    <string name="units_hint">Only units are shown when a matching bill or reliable rate is unavailable.</string>
     <string name="add_appliance">Add appliance</string>
     <string name="appliance_heading">Appliance</string>
     <string name="appliance_help">Choose hours your home could really manage.</string>
@@ -408,7 +408,7 @@
     <string name="inv_reading_rejected">Saved separately. Check the meter number and kWh before using this reading.</string>
     <string name="same_account">Do both bills have the same consumer account and meter register?</string>
     <string name="confirm_account_note">Compare the account numbers on both bills. Choose No if unsure. We do not save the account number here.</string>
-    <string name="typed_note">Enter the reading for this meter. One typed reading is kept for this investigation only. It cannot be attached as a photo.</string>
+    <string name="typed_note">Add reading saves this date and value on this phone. Select it again for the same meter. It cannot serve as photographic proof.</string>
     <string name="typed">Typed reading</string>
     <string name="typed_date_note">Use the day you read the meter, no later than today.</string>
     <string name="reading_date">Reading date</string>
@@ -428,4 +428,8 @@
     <string name="home_return">Return home</string>
     <string name="daily_trial">Take a reading at the same time each day. Try reducing one nonessential appliance’s runtime for a week and compare units per day.</string>
     <string name="result_partial">Some checks are incomplete</string>
+    <string name="manual_history">Select these in a matching investigation. Forecasts use photos with timestamps.</string>
+    <string name="gallery_too_large">This file exceeds 200 MiB. Choose a smaller local file.</string>
+    <string name="result_counts">Matches %1$d · Unchecked %2$d</string>
+    <string name="bill_load_help">Look near the connection details for sanctioned load (kW) and beside the readings for MF, the multiplying factor. Confirm unclear values with the supplier.</string>
 </resources>

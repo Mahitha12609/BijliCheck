@@ -104,9 +104,9 @@
     <string name="save_bill">बिल सेव करें</string>
     <string name="result_wrong">हिसाब मेल नहीं खाता</string>
     <string name="result_ask">इस बिल के बारे में पूछें</string>
-    <string name="result_right">कोई गलती नहीं मिली</string>
+    <string name="result_right">जाँची गई मदें मेल खाती हैं</string>
     <string name="result_unchecked">यह बिल जाँचा नहीं जा सका</string>
-    <string name="result_note">बिल की हर बात जाँची नहीं जा सकती। जो छूट गया, वह इस सूची के अंत में है।</string>
+    <string name="result_note">इस जाँच से बिल प्रमाणित नहीं होता। नीचे दी गई मदें देखें और अपुष्ट शुल्क बिजली कंपनी से पूछें।</string>
     <string name="group_wrong">मेल नहीं खाता</string>
     <string name="group_ask">इनके बारे में पूछें</string>
     <string name="group_right">मेल खाता है</string>
@@ -169,7 +169,7 @@
     <string name="slightly_high_title">थोड़ा ज़्यादा, फिर जाँचें</string>
     <string name="slightly_low_title">थोड़ा कम, फिर जाँचें</string>
     <string name="slightly_note">नतीजा उम्मीद से थोड़ा बाहर है। कुछ तय करने से पहले दूसरे उपकरण से फिर जाँचें।</string>
-    <string name="high_title">हो सकता है मीटर तेज़ चल रहा हो</string>
+    <string name="high_title">शुरुआती जाँच में मीटर तेज़ चलने का संकेत मिला</string>
     <string name="high_note">पक्का करें कि और कुछ चालू नहीं था, फिर दूसरे उपकरण से दोबारा जाँचें। फिर भी ज़्यादा आए, तो बिजली कंपनी से मीटर की सरकारी जाँच माँगें।</string>
     <string name="low_title">मीटर ने उम्मीद से कम गिना</string>
     <string name="low_note">अक्सर उपकरण कम सेटिंग पर होता है या लेबल से कम बिजली लेता है। यह देखकर फिर जाँचें।</string>
@@ -230,9 +230,9 @@
     <string name="basis_bill">पिछले बिल जैसे एक महीने में इतनी बचत होगी।</string>
     <string name="basis_units">30 दिनों में इतनी बचत होगी।</string>
     <string name="appliance_line">%1$s W, रोज़ %2$s घंटे से घटाकर %3$s</string>
-    <string name="together">सब मिलाकर</string>
-    <string name="savings_hint">टैक्स से पहले, आपके कनेक्शन की प्रकाशित दरों से। एसी या फ़्रिज बीच-बीच में बंद होता है, इसलिए बचत लेबल के हिसाब से कम होगी।</string>
-    <string name="units_hint">रुपये देखने के लिए बिल टैब में बिल सेव करें। कुछ कनेक्शन की कीमत नहीं निकाली जा सकती।</string>
+    <string name="together">अगर सभी बदलाव कर सकें</string>
+    <string name="savings_hint">कर से पहले का अनुमान। अपुष्ट दरों पर रुपये नहीं दिखाते। हर उपकरण एक बार जोड़ें। एसी और फ्रिज बीच में बंद होते हैं।</string>
+    <string name="units_hint">मेल खाता बिल या भरोसेमंद दर उपलब्ध न होने पर केवल यूनिट दिखाते हैं।</string>
     <string name="add_appliance">उपकरण जोड़ें</string>
     <string name="appliance_heading">उपकरण</string>
     <string name="appliance_help">उतने ही घंटे चुनें जितने आपके घर में सच में हो सकें।</string>
@@ -407,7 +407,7 @@
     <string name="inv_reading_rejected">अलग सेव हुआ। रीडिंग इस्तेमाल करने से पहले मीटर नंबर और यूनिट जाँचें।</string>
     <string name="same_account">क्या दोनों बिलों का उपभोक्ता खाता और मीटर रजिस्टर एक ही है?</string>
     <string name="confirm_account_note">दोनों बिलों पर खाता नंबर मिलाएँ। संदेह हो तो नहीं चुनें। यहाँ खाता नंबर सेव नहीं होता।</string>
-    <string name="typed_note">इसी मीटर की रीडिंग भरें। एक लिखी हुई रीडिंग सिर्फ़ इस जाँच में रहेगी। इसे फ़ोटो के रूप में नहीं जोड़ सकते।</string>
+    <string name="typed_note">रीडिंग जोड़ने पर तारीख और मान इस फ़ोन पर सहेजे जाएँगे। इसी मीटर के लिए फिर चुन सकते हैं। इसे फ़ोटो के प्रमाण के रूप में नहीं लगा सकते।</string>
     <string name="typed">लिखी हुई रीडिंग</string>
     <string name="typed_date_note">जिस दिन मीटर पढ़ा था वही तारीख भरें। आगे की तारीख न भरें।</string>
     <string name="reading_date">रीडिंग की तारीख</string>
@@ -427,4 +427,8 @@
     <string name="home_return">मुख्य पेज</string>
     <string name="daily_trial">हर दिन उसी समय रीडिंग लें। एक हफ़्ते तक कोई गैरज़रूरी उपकरण कम चलाएँ और रोज़ की यूनिट की तुलना करें।</string>
     <string name="result_partial">कुछ जाँच अधूरी हैं</string>
+    <string name="manual_history">इसी मीटर की पड़ताल में इन्हें चुनें। अनुमान के लिए समय सहित फ़ोटो ली जाती हैं।</string>
+    <string name="gallery_too_large">यह फ़ाइल 200 MiB से बड़ी है। फ़ोन से छोटी फ़ाइल चुनें।</string>
+    <string name="result_counts">मेल खाती मदें %1$d · बिना जाँच की मदें %2$d</string>
+    <string name="bill_load_help">कनेक्शन के विवरण में स्वीकृत भार (kW) और रीडिंग के पास गुणक (MF) देखें। अस्पष्ट मान बिजली कंपनी से पूछें।</string>
 </resources>

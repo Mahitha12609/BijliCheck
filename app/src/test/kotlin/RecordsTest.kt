@@ -286,4 +286,37 @@ class RecordsTest {
         assertTrue(points(null, emptyList(), listOf(testOf(1000.0, PulseCount(5, Timing.STEADY, 60.0), false)), Language.ENGLISH).isEmpty())
         assertNotNull(records.tests().single().verdict)
     }
+
+    @Test fun manualRecordsSurviveRestartWithoutCreatingPhotoEvidence() {
+        val source = reading("2026-10-12", 1500)
+        val now = at("2026-11-05")
+        val id = records.keepManual(source, now)
+        val other = records.keepManual(source.copy(serial = "B2"), now)
+        assertTrue(id != other)
+        val reopened = SavedRecords(folder.root)
+        assertEquals(source.copy(id = id), reopened.manualReadings().first())
+        assertTrue(reopened.readings().isEmpty())
+        val current = SavedBill("bill-example", bill)
+        assertEquals(points(current, emptyList(), emptyList(), Language.ENGLISH),
+            points(current, reopened.manualReadings(), emptyList(), Language.ENGLISH))
+    }
+
+    @Test fun provisionalPricesAlsoStayOutOfForecastsAndSlabWarnings() {
+        for (entry in listOf(bill.copy(utility = Utility.APEPDCL),
+            bill.copy(utility = Utility.PVVNL, supply = Supply.VILLAGE))) {
+            val usage = homeUsage(listOf(reading("2026-10-01", 1000), reading("2026-10-09", 1100)),
+                entry, at("2026-10-10"))
+            assertNotNull(usage.ahead)
+            assertNull(usage.ahead?.money)
+            assertNull(usage.slab)
+        }
+    }
+
+    @Test fun disputedHigherSlabDoesNotGenerateAPriceAlert() {
+        val photos = (0..9).map { reading("2026-11-%02d".format(it + 1), 1150 + it * 15) }
+        val usage = homeUsage(photos, bill, at("2026-11-10", "09:00"))
+        assertNotNull(usage.ahead)
+        assertNull(usage.ahead?.money)
+        assertNull(usage.slab)
+    }
 }

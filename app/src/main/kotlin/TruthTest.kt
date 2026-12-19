@@ -103,7 +103,8 @@ fun checkOff(count: PulseCount?): Off = when {
     count.timing == Timing.UNSURE -> Off.UNREADABLE
     // The minute can start just before a blink that was due anyway, so one alone means nothing.
     count.pulses <= 1 -> Off.QUIET
-    else -> Off.BLINKING
+    count.timing == Timing.STEADY -> Off.BLINKING
+    else -> Off.UNREADABLE
 }
 
 /** The most power that could have been flowing, as the next blink may have been about to come. */

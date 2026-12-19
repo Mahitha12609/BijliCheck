@@ -33,7 +33,7 @@ fun points(bill: SavedBill?, readings: List<MeterReading>, tests: List<SavedTest
     fun t(en: String, hi: String) = if (hindi) hi else en
     val found = mutableListOf<Point>()
     if (bill != null) {
-        val result: BillResult = checkBill(bill.entry, "${bill.id}.jpg", ownReadings(readings))
+        val result: BillResult = checkBill(bill.entry, "${bill.id}.jpg", ownReadings(readings.filterNot { it.id.startsWith("typed-") }))
         val paper = Proof("${bill.id}.jpg", t("Electricity bill", "बिजली बिल"), personal = true)
         for ((lines, strong) in listOf(result.wrong to true, result.ask to false)) for (line in lines) {
             val (text, photo) = when (line) {

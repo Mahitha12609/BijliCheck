@@ -6,6 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -113,9 +118,11 @@ internal fun BillForm(
     photo: @Composable () -> Unit
 ) {
     var tried by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().imePadding()) {
         // Stays in view and scrolls by itself, so each line can be compared with the print.
-        Box(Modifier.fillMaxWidth().height(210.dp).background(Look.Ink).verticalScroll(rememberScrollState())) { photo() }
+        val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val height = LocalConfiguration.current.screenHeightDp
+        Box(Modifier.fillMaxWidth().height(if (typing) 64.dp else (height / 3).coerceIn(100, 340).dp).background(Look.Ink).verticalScroll(rememberScrollState())) { photo() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
             BasicText(
                 stringResource(if (entry == null) R.string.bill_reading_title else R.string.bill_check_title), style = Look.Title
@@ -195,6 +202,7 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
             YesNo(R.string.corporation, entry.corporationArea, tried) { onChange(entry.copy(corporationArea = it)) }
         }
     }
+    Hint(stringResource(R.string.bill_load_help))
     Fields(BillField.LOAD to R.string.field_load)
 
     Heading(R.string.readings_heading)
@@ -257,7 +265,7 @@ internal fun <T> Choice(@StringRes name: Int, options: List<Pair<T, String>>, va
 
 @Composable
 internal fun BillOutcome(result: BillResult, onChange: () -> Unit, onKeep: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
             val title = when {
                 result.wrong.isNotEmpty() -> R.string.result_wrong
@@ -270,6 +278,7 @@ internal fun BillOutcome(result: BillResult, onChange: () -> Unit, onKeep: () ->
                 stringResource(title),
                 style = Look.Title.copy(color = if (result.wrong.isNotEmpty()) Look.Lamp else Look.Ink)
             )
+            BasicText(stringResource(R.string.result_counts, result.right.size, result.unchecked.size), style = Look.Label)
             BasicText(stringResource(R.string.result_note), Modifier.padding(top = 4.dp), Look.Body)
             for ((heading, lines) in listOf(
                 R.string.group_wrong to result.wrong, R.string.group_ask to result.ask,

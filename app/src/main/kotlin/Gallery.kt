@@ -81,6 +81,20 @@ fun wrongSpeed(filmedFps: Float, frames: Int, seconds: Double): Boolean {
     return filmedFps >= 100 && filmedFps > 1.5 * shown || filmedFps > 0 && filmedFps < 15 && shown > 1.5 * filmedFps
 }
 
+internal fun copyGallery(input: java.io.InputStream, out: java.io.OutputStream,
+                         limit: Long = 200L * 1024 * 1024, checkActive: () -> Unit = {}) {
+    val buffer = ByteArray(1 shl 16)
+    var remaining = limit
+    while (true) {
+        checkActive()
+        val size = input.read(buffer)
+        if (size < 0) return
+        if (size > remaining) throw Refused(R.string.gallery_too_large)
+        out.write(buffer, 0, size)
+        remaining -= size
+    }
+}
+
 /** Copies a gallery file in for review. The original stays where it is. */
 suspend fun bringIn(context: Context, from: Uri, mode: Mode, store: CaptureStore): Shot = withContext(Dispatchers.IO) {
     val film = mode == Mode.LED
@@ -92,13 +106,7 @@ suspend fun bringIn(context: Context, from: Uri, mode: Mode, store: CaptureStore
         val input = context.contentResolver.openInputStream(from) ?: throw IOException("Gallery gave no file")
         input.use {
             file.outputStream().use { out ->
-                val buffer = ByteArray(1 shl 16)
-                while (true) {
-                    ensureActive()
-                    val size = input.read(buffer)
-                    if (size < 0) break
-                    out.write(buffer, 0, size)
-                }
+                copyGallery(input, out) { ensureActive() }
             }
         }
         val at = if (filmed != null) {

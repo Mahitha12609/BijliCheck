@@ -168,4 +168,8 @@ class TruthTestTest {
         assertEquals("25.5", record.getProperty("place.latitude"))
         assertNull(testRecord(entry(1300.0).copy(load = null), null).getProperty("load.watts"))
     }
+
+    @Test fun contradictoryPulseMetadataCannotConfirmBlinking() {
+        assertEquals(Off.UNREADABLE, checkOff(PulseCount(3, Timing.NONE, 60.0)))
+    }
 }
