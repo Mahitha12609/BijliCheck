@@ -112,28 +112,28 @@ Lamp   = #B3261A  (errors / recording only)
 | `app/src/main/res/values/strings.xml` | ~25 new English strings for investigation steps, questions, findings labels, actions. | Low — add after last entry. |
 | `app/src/main/res/values-hi/strings.xml` | ~25 matching Hindi translations. | Low — add after last entry. |
 
-### NOT modified (Codex owns these)
+### NOT modified (backend-owned)
 
 | File | Owner |
 |---|---|
-| `SavedRecords.kt` | Codex |
-| `HomeUsage.kt` | Codex |
-| `BillCheck.kt` | Codex |
-| `TruthTest.kt` | Codex |
-| `Letter.kt` | Codex |
-| `billing/xray/BillXray.kt` | Codex |
-| `billing/xray/Explanation.kt` | Codex |
+| `SavedRecords.kt` | Backend |
+| `HomeUsage.kt` | Backend |
+| `BillCheck.kt` | Backend |
+| `TruthTest.kt` | Backend |
+| `Letter.kt` | Backend |
+| `billing/xray/BillXray.kt` | Backend |
+| `billing/xray/Explanation.kt` | Backend |
 
 ---
 
-## 4. Integration Contract (required from Codex)
+## 4. Integration Contract (backend)
 
 From the audit: *"Agree first on one immutable case result containing record IDs, periods, measured facts, estimates, missing evidence, confidence and one next action."*
 
-I will work with a sealed interface in a shared file created by Codex:
+I will work with a sealed interface in a shared backend file:
 
 ```kotlin
-// In app/src/main/kotlin/BillInvestigation.kt (Codex-owned)
+// In app/src/main/kotlin/BillInvestigation.kt (backend)
 
 data class InvestigationInput(
     val currentBillId: String,
@@ -201,7 +201,7 @@ sealed class NextAction {
 }
 ```
 
-Until Codex delivers this, I will use a temporary stub returning a synthetic `Incomplete` result, so the UI can be built and tested end-to-end.
+Until the backend delivers this, I will use a temporary stub returning a synthetic `Incomplete` result, so the UI can be built and tested end-to-end.
 
 ---
 
@@ -286,7 +286,7 @@ Plus optional: "I could run ___ for ___ fewer hours a day" (kept separate from r
 
 | Risk | Mitigation |
 |---|---|
-| **Codex contract not ready** | Build UI against a stub that returns synthetic `Incomplete`. All UI code is contract-agnostic — it renders whatever `InvestigationResult` it receives. Swap stub for real implementation when available. |
+| **Backend contract not ready** | Build UI against a stub that returns synthetic `Incomplete`. All UI code is contract-agnostic — it renders whatever `InvestigationResult` it receives. Swap stub for real implementation when available. |
 | **CameraScreen.kt growing too large** | InvestigationScreen.kt is a separate file. CameraScreen.kt only gets one new mode enum entry + routing branch (~10 lines). |
 | **Small-screen overflow** | All steps use `verticalScroll`. The existing 210dp bill photo height is preserved. Hindi labels reflow in FlowRow automatically. |
 | **Navigation state loss** | Use `rememberSaveable` for per-step state (existing pattern throughout the app). The investigation ID (bill + prior bill + readings) is the saveable key. |
@@ -299,9 +299,9 @@ Plus optional: "I could run ___ for ___ fewer hours a day" (kept separate from r
 
 ## 8. What This Plan Does NOT Do
 
-- No billing algorithm changes (Codex)
-- No meter detection accuracy changes (Codex)
-- No pulse/truth-test logic changes (Codex)
+- No billing algorithm changes (backend)
+- No meter detection accuracy changes (backend)
+- No pulse/truth-test logic changes (backend)
 - No tariff rate changes (billing owner)
 - No new permissions
 - No network calls

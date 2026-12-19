@@ -393,7 +393,7 @@
     <!-- Confidence labels -->
     <!-- Prior bill warning -->
     <!-- Reduce hint -->
-    <string name="start_case">Investigate high bill</string>
+<string name="start_case">Investigate high bill</string>
     <string name="try_sample">Try a sample investigation</string>
     <string name="sample_banner">Sample household · Fictional data · Nothing saved</string>
     <string name="sample_heater">Water heater</string>
@@ -456,4 +456,21 @@
     <string name="skip_charge_sum">Skip the charge total check</string>
     <string name="sum_enabled">Charge total check enabled</string>
     <string name="sum_skipped">Charge total check skipped</string>
+<string name="inv_reduce_hint">If you could run an appliance for fewer hours, the Savings page can estimate what you would save.</string>
+    <!-- Error states -->
+    <string name="inv_error_title">Something went wrong</string>
+    <string name="inv_error_tap_retry">Tap the button below to try again.</string>
+    <string name="inv_try_again">Try again</string>
+    <string name="inv_missing_bill_fields">This bill is missing some details. Go back and check the bill photo.</string>
+    <string name="inv_missing_led_test">Scan your meter\'s LED with a video first — the Meter Test tab can help.</string>
+    <string name="inv_type_reading_note">Type the kWh reading from your meter display.</string>
+    <string name="inv_reading_dates">Bill period is %1$s to %2$s. A reading from around these dates is most useful.</string>
+    <string name="inv_extra_days">From extra days</string>
+    <string name="inv_pace_change">From higher daily use</string>
+    <string name="inv_no_findings">No findings to report.</string>
+    <string name="inv_new_investigation">Start again</string>
+    <string name="confidence_high">High confidence — based on confirmed records</string>
+    <string name="confidence_moderate">Moderate confidence — some evidence is estimated or incomplete</string>
+    <string name="confidence_low">Low confidence — more evidence would help</string>
+    <string name="inv_no_prior_warning">Without a previous bill, the increase cannot be measured. Save this bill and compare the next one.</string>
 </resources>

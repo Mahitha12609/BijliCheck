@@ -33,7 +33,7 @@
 ### Integration
 
 - Contract types (from `docs/INVESTIGATION_CONTRACT.md` v1) implemented in `InvestigationPreview.kt`
-- Helper extensions `meterKey()`, `BillEntry.meterKey`, `SavedTest.belongsTo()` defined to match Codex specification
+- Helper extensions `meterKey()`, `BillEntry.meterKey`, `SavedTest.belongsTo()` defined to match the integration contract
 - Preview `investigate()` function returns deterministic results based on available inputs
 - All investigation types in package `bijlicheck.vision.records`
 
@@ -99,7 +99,7 @@ All billing, meter, truth-test, letter and xray files remain unchanged. Existing
 - **No new dependencies** — Zero additions to build.gradle.kts
 - **No new permissions** — Camera, gallery and location permissions already exist
 - **No network code** — All offline; investigation engine is deterministic and local
-- **Preview adapter pattern** — InvestigationPreview.kt provides the contract types and a stub engine; will be replaced by Codex's BillInvestigation.kt during controlled merge
+- **Preview adapter pattern** — InvestigationPreview.kt provides the contract types and a stub engine; will be replaced by BillInvestigation.kt during the merge
 - **Linear back navigation** — Each step has BackHandler going to the previous step; deep back preserves state via `rememberSaveable`
 
 ---
@@ -129,16 +129,16 @@ assembleDebug        APK produced
 | meterKey() extension | Implemented matching contract |
 | BillEntry.meterKey property | Implemented matching contract |
 | SavedTest.belongsTo() | Implemented matching contract |
-| Codex BillInvestigation.kt | Pending merge from Codex workspace |
+| BillInvestigation.kt | Pending merge from backend workspace |
 | Real diagnosis engine | Pending |
-| SavedRecords.kt Codex changes | Pending merge (Timing-aware test loading) |
+| SavedRecords.kt backend changes | Pending merge (Timing-aware test loading) |
 
 ### Integration steps remaining
 
-1. Merge Codex's `BillInvestigation.kt` → `app/src/main/kotlin/BillInvestigation.kt`
+1. Merge `BillInvestigation.kt` → `app/src/main/kotlin/BillInvestigation.kt`
 2. Delete `InvestigationPreview.kt` (or remove its duplicate type definitions and stub function)
-3. Merge Codex's `SavedRecords.kt` changes (Timing filter in tests(), meterKey helpers)
-4. Merge Codex's `HomeUsage.kt`, `Letter.kt`, `BillCheck.kt` changes
+3. Merge `SavedRecords.kt` changes (Timing filter in tests(), meterKey helpers)
+4. Merge `HomeUsage.kt`, `Letter.kt`, `BillCheck.kt` changes
 5. Rebuild and verify the real engine produces correct results
 6. Physical device verification of complete flow
 

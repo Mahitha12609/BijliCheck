@@ -392,7 +392,7 @@
     <!-- Confidence labels -->
     <!-- Prior bill warning -->
     <!-- Reduce hint -->
-    <string name="start_case">बढ़े हुए बिल की जाँच करें</string>
+<string name="start_case">बढ़े हुए बिल की जाँच करें</string>
     <string name="try_sample">उदाहरण से जाँच करके देखें</string>
     <string name="sample_banner">नमूना परिवार · काल्पनिक आँकड़े · कुछ भी सेव नहीं होगा</string>
     <string name="sample_heater">पानी का हीटर</string>
@@ -455,4 +455,21 @@
     <string name="skip_charge_sum">शुल्क के जोड़ की जाँच छोड़ें</string>
     <string name="sum_enabled">शुल्क के जोड़ की जाँच चालू है</string>
     <string name="sum_skipped">शुल्क के जोड़ की जाँच छोड़ दी है</string>
+<string name="inv_reduce_hint">अगर आप कोई उपकरण कम घंटे चला सकते हैं, तो बचत पेज पर देखें कितनी बचत होगी।</string>
+    <!-- Error states -->
+    <string name="inv_error_title">कुछ गड़बड़ी हुई</string>
+    <string name="inv_error_tap_retry">नीचे दिए बटन पर टैप करके फिर कोशिश करें।</string>
+    <string name="inv_try_again">फिर कोशिश करें</string>
+    <string name="inv_missing_bill_fields">इस बिल में कुछ जानकारी नहीं है। पीछे जाकर बिल की फ़ोटो जाँचें।</string>
+    <string name="inv_missing_led_test">पहले अपने मीटर की LED का वीडियो बनाएँ — मीटर जाँच टैब मदद कर सकता है।</string>
+    <string name="inv_type_reading_note">मीटर की डिस्प्ले से kWh रीडिंग लिखें।</string>
+    <string name="inv_reading_dates">बिल की अवधि %1$s से %2$s है। इन तारीखों के आसपास की रीडिंग सबसे काम की होगी।</string>
+    <string name="inv_extra_days">अतिरिक्त दिनों से</string>
+    <string name="inv_pace_change">ज़्यादा रोज़ाना खपत से</string>
+    <string name="inv_no_findings">कोई नतीजा नहीं।</string>
+    <string name="inv_new_investigation">फिर से शुरू करें</string>
+    <string name="confidence_high">भरोसा ज़्यादा — पुष्ट रिकॉर्ड पर आधारित</string>
+    <string name="confidence_moderate">भरोसा मध्यम — कुछ जानकारी अनुमानित या अधूरी है</string>
+    <string name="confidence_low">भरोसा कम — और सबूत से मदद मिलेगी</string>
+    <string name="inv_no_prior_warning">पिछले बिल के बिना बढ़ोतरी का सही अंदाज़ा नहीं लग सकता। यह बिल सेव रखें और अगले से तुलना करें।</string>
 </resources>

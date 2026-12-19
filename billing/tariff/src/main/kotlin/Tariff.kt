@@ -62,8 +62,12 @@ data class BillAmounts(
 enum class Charge {
     FIXED, CUSTOMER, URBAN, EXTRA_LOAD, ENERGY, ENERGY_LESS_SUBSIDY, WHEELING, EXCESS_DEMAND, SOLAR_REBATE,
     PREPAID_REBATE, PROMPT_REBATE, DIGITAL_DISCOUNT, FUEL, TAXES, OTHER,
-    ARREARS, CREDITS, PRIOR_ROUNDING
+    ARREARS, CREDITS, PRIOR_ROUNDING, ELECTRICITY_DUTY, TRUE_UP
 }
+
+enum class TgCategory { LT_I_A, LT_I_B_i, LT_I_B_ii }
+
+data class TgAccount(val contractedKw: BigDecimal, val category: TgCategory? = null)
 
 data class Line(
     val charge: Charge,

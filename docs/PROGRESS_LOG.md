@@ -1,0 +1,29 @@
+# Progress Log
+
+## 2026-12-19
+- Added `CLAUDE.md` (module map, Windows build/test commands, rules, status table).
+- Started this `PROGRESS_LOG.md`.
+- Wired real engine to investigation UI: ViewModel calls `investigate()` off main thread,
+  `withBillCheck()` enriches result with tariff verification, error states with EN/HI messages.
+- Added 5 integration tests feeding M2 bill from `tgspdcl_ground_truth.json` through engine.
+- Tests: 111 backend + 98 UI (93 existing + 5 new integration). assembleDebug: SUCCESS.
+- Open: sample demo, device testing, release APK.
+
+## 2026-12-19 (PM)
+- Added TGSPDCL LT-I domestic tariff engine (Tgspdcl.kt) with 3 slab categories.
+- Added ELECTRICITY_DUTY, TRUE_UP charges; TgCategory, TgAccount types to Tariff.kt.
+- Bill X-ray now outputs PASS/FLAG/CANNOT_VERIFY with bilingual maths per line.
+- TRUE_UP always CANNOT_VERIFY; M2 fixed charge FLAG with "ask utility" wording.
+- Totals compared after rounding to rupee; true_up included in NET comparison.
+- 3 real bills (M1/M2/M3) + 4 planted-error cases parameterised in xray tests.
+- Tests: 5 billing tests pass (tariff, xray, usage, savings, complaint) + all UI tests.
+
+## 2026-12-19 (merge)
+- Merged `feature/guided-investigation` into `feature/final-integration`; resolved 5 conflicts
+  keeping full `investigate()` engine + `withBillCheck()`/`usageChanges()` + ViewModel error/retry.
+- Deleted duplicate stub `InvestigationPreview.kt`; kept English/Hindi union in both strings.xml.
+- Fixed integration test data (M2 true_up) + stale stub assertions; real engine drives diagnosis.
+- Wrote `docs/FEATURE_AUDIT.md` (18 features; 10 WORKS, 2 PARTIAL, 6 MISSING).
+- Copied debug APK to submission/BijliCheck-test.apk.
+- Tests: gradlew test BUILD SUCCESSFUL (5 billing + 137 app unit tests). assembleDebug: SUCCESS.
+- Open: prepaid/rights modules, creep/replacement/news/voice/tenant modes, release signing.

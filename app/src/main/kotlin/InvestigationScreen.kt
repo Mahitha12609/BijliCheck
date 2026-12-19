@@ -159,12 +159,14 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
             null, { refresh++ }, say) { letter = false }
         return
     }
-    var result by remember(input, hindi) { mutableStateOf<InvestigationResult?>(null) }
+    val viewModel = remember { InvestigationViewModel() }
+    val result = viewModel.result
+    val computing = viewModel.loading
+    val error = viewModel.error
     val showResult = step == InvStep.DIAGNOSIS || step == InvStep.ACTION
-    LaunchedEffect(input, showResult, hindi) {
-        if (input != null && showResult) result = withContext(Dispatchers.Default) {
-            if (hindi) investigateLocalized(input, Language.HINDI) else investigate(input)
-        }
+    LaunchedEffect(input, showResult) {
+        if (input != null && showResult) viewModel.run(input, if (hindi) Language.HINDI else Language.ENGLISH)
+        else viewModel.reset()
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -219,7 +221,9 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
                     } finally { writing = false }
                 }
             }
-            InvStep.DIAGNOSIS -> DiagnosisStep(result, result == null, { step = InvStep.ACTION }, ::back, answers,
+            InvStep.DIAGNOSIS -> DiagnosisStep(result, computing, error,
+                { input?.let { viewModel.run(it, if (hindi) Language.HINDI else Language.ENGLISH) } },
+                { step = InvStep.ACTION }, ::back, answers,
                 input?.tests.orEmpty().count { it.verdict == Verdict.NORMAL && it.off == Off.QUIET })
             InvStep.ACTION -> {
                 val available = !sample && input?.hasComplaintEvidence() == true
@@ -565,16 +569,27 @@ private fun ChangesStep(
 
 @Composable
 private fun DiagnosisStep(
-    result: InvestigationResult?, computing: Boolean, onNext: () -> Unit, onBack: () -> Unit,
+    result: InvestigationResult?, computing: Boolean, error: String?,
+    onRetry: () -> Unit, onNext: () -> Unit, onBack: () -> Unit,
     answers: ChangeAnswers, normalTests: Int
 ) {
     Page(bottom = {
-        Actions(stringResource(R.string.inv_see_action), result != null && !computing,
-            onBack, stringResource(R.string.back), onNext)
+        Actions(
+            if (error != null) stringResource(R.string.inv_try_again) else stringResource(R.string.inv_see_action),
+            result != null || error != null,
+            onBack, stringResource(R.string.back),
+            if (error != null) onRetry else onNext
+        )
     }) {
         if (computing) {
             BasicText(stringResource(R.string.inv_computing), style = Look.Title)
             BasicText(stringResource(R.string.inv_computing_note), Modifier.padding(top = 4.dp), Look.Body)
+            return@Page
+        }
+        if (error != null) {
+            BasicText(stringResource(R.string.inv_error_title), style = Look.Title.copy(color = Look.Lamp))
+            BasicText(error, Modifier.padding(top = 4.dp), Look.Body)
+            BasicText(stringResource(R.string.inv_error_tap_retry), Modifier.padding(top = 16.dp), Look.Note)
             return@Page
         }
         if (result == null) {
