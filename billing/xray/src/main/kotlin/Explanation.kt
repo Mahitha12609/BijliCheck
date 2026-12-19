@@ -67,9 +67,33 @@ fun Finding.title(language: Language): String {
             Charge.ARREARS -> t("Previous dues", "पुराना बकाया")
             Charge.CREDITS -> t("Credits", "जमा राशि")
             Charge.PRIOR_ROUNDING -> t("Previous rounding", "पिछली राउंडिंग")
+            Charge.ELECTRICITY_DUTY -> t("Electricity duty", "विद्युत शुल्क")
+            Charge.TRUE_UP -> t("True-up", "ट्रू-अप")
             null -> t("Charge", "शुल्क")
         }
     }
+}
+
+/** User-facing verdict for a charge-line check. */
+val Finding.verdict: String get() = when {
+    check == Check.CHARGE && charge == Charge.TRUE_UP -> "CANNOT_VERIFY"
+    status == Status.DIFFERENCE -> "FLAG"
+    status == Status.MATCH -> "PASS"
+    else -> "CANNOT_VERIFY"
+}
+
+/** One-line bilingual verdict with optional maths, e.g. "PASS (50×1.95 + 10×3.10 = 128.50)". */
+fun Finding.verdictLine(language: Language, mathsEn: String? = null, mathsHi: String? = null): String {
+    fun t(en: String, hi: String) = if (language == Language.HINDI) hi else en
+    val v = when {
+        check == Check.CHARGE && charge == Charge.TRUE_UP -> t("CANNOT_VERIFY", "सत्यापित नहीं")
+        status == Status.DIFFERENCE -> t("FLAG", "फ्लैग")
+        status == Status.MATCH -> t("PASS", "पास")
+        else -> t("CANNOT_VERIFY", "सत्यापित नहीं")
+    }
+    val label = title(language)
+    val maths = if (language == Language.HINDI) (mathsHi ?: mathsEn) else (mathsEn ?: mathsHi)
+    return if (maths != null) "$v ($maths)" else "$v — $label"
 }
 
 fun Finding.explain(language: Language): String {

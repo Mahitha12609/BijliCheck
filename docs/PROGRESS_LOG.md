@@ -7,4 +7,13 @@
   `withBillCheck()` enriches result with tariff verification, error states with EN/HI messages.
 - Added 5 integration tests feeding M2 bill from `tgspdcl_ground_truth.json` through engine.
 - Tests: 111 backend + 98 UI (93 existing + 5 new integration). assembleDebug: SUCCESS.
-- Open: TGSPDCL tariff, sample demo, device testing, release APK.
+- Open: sample demo, device testing, release APK.
+
+## 2026-12-19 (PM)
+- Added TGSPDCL LT-I domestic tariff engine (Tgspdcl.kt) with 3 slab categories.
+- Added ELECTRICITY_DUTY, TRUE_UP charges; TgCategory, TgAccount types to Tariff.kt.
+- Bill X-ray now outputs PASS/FLAG/CANNOT_VERIFY with bilingual maths per line.
+- TRUE_UP always CANNOT_VERIFY; M2 fixed charge FLAG with "ask utility" wording.
+- Totals compared after rounding to rupee; true_up included in NET comparison.
+- 3 real bills (M1/M2/M3) + 4 planted-error cases parameterised in xray tests.
+- Tests: 5 billing tests pass (tariff, xray, usage, savings, complaint) + all UI tests.

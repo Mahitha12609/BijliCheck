@@ -35,7 +35,7 @@
 | Backend tests | 111 pass |
 | UI tests | 98 pass (93 + 5 integration) |
 | Real engine-UI integration | ✅ Wired (ViewModel + withBillCheck) |
-| TGSPDCL tariff | PENDING |
+| TGSPDCL tariff | ✅ Done |
 | Sample demo | PENDING |
 | Device testing | PENDING |
 | Release APK | PENDING |

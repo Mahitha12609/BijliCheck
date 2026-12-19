@@ -110,9 +110,70 @@ private fun mhCases() {
     check(Msedcl.calculate(month("1","2027-03-01"), home) is Result.Calculation)
 }
 
+private fun tgCases() {
+    val home = TgAccount(1.toBigDecimal())
+    fun tg(units: String, account: TgAccount = home): Result.Calculation {
+        val start = LocalDate.parse("2026-11-06")
+        return Tgspdcl.calculate(Cycle(start, start.plusMonths(1), units.toBigDecimal()), account) as Result.Calculation
+    }
+    // LT-I(A): 0-50 @1.95, 51-100 @3.10
+    tg("40").amount(Charge.ENERGY).expect("78.00")    // 40 x 1.95
+    tg("60").amount(Charge.ENERGY).expect("128.50")   // 50 x 1.95 + 10 x 3.10
+    tg("100").amount(Charge.ENERGY).expect("252.50")  // 50 x 1.95 + 50 x 3.10
+    // LT-I(B)(i): 0-100 @3.40, 101-200 @4.80
+    tg("101").amount(Charge.ENERGY).expect("344.80")  // 100 x 3.40 + 1 x 4.80
+    tg("158").amount(Charge.ENERGY).expect("618.40")  // 100 x 3.40 + 58 x 4.80
+    tg("200").amount(Charge.ENERGY).expect("820.00")  // 100 x 3.40 + 100 x 4.80
+    // LT-I(B)(ii): 0-200 @5.10, 201-300 @7.70, 301-400 @9.00, 401-800 @9.50, 801+ @10.00
+    tg("201").amount(Charge.ENERGY).expect("1027.70") // 200 x 5.10 + 1 x 7.70
+    tg("300").amount(Charge.ENERGY).expect("1790.00") // 200 x 5.10 + 100 x 7.70
+    tg("350").amount(Charge.ENERGY).expect("2240.00") // 200x5.10 + 100x7.70 + 50x9.00
+    tg("500").amount(Charge.ENERGY).expect("3640.00") // 200x5.10 + 100x7.70 + 100x9.00 + 100x9.50
+    tg("1000").amount(Charge.ENERGY).expect("8490.00") // 200x5.10 + 100x7.70 + 100x9.00 + 400x9.50 + 200x10.00
+    // Fixed charge: kW x 10
+    tg("100").amount(Charge.FIXED).expect("10")
+    tg("100", TgAccount(5.toBigDecimal())).amount(Charge.FIXED).expect("50")
+    // Customer charge by slabs
+    tg("40").amount(Charge.CUSTOMER).expect("40")   // 0-50
+    tg("60").amount(Charge.CUSTOMER).expect("70")   // 51-100
+    tg("158").amount(Charge.CUSTOMER).expect("90")  // 101-200
+    // Electricity duty: units x 0.06
+    tg("40").amount(Charge.ELECTRICITY_DUTY).expect("2.40")
+    tg("60").amount(Charge.ELECTRICITY_DUTY).expect("3.60")
+    tg("158").amount(Charge.ELECTRICITY_DUTY).expect("9.48")
+    // Category auto-detection
+    check(tg("40").category == "LT_I_A")
+    check(tg("100").category == "LT_I_A")
+    check(tg("101").category == "LT_I_B_i")
+    check(tg("200").category == "LT_I_B_i")
+    check(tg("201").category == "LT_I_B_ii")
+    // Explicit category override
+    val forced = tg("40", TgAccount(1.toBigDecimal(), TgCategory.LT_I_B_i))
+    check(forced.category == "LT_I_B_i")
+    forced.amount(Charge.ENERGY).expect("136.00")  // 40 x 3.40
+    // Rounding
+    Tgspdcl.roundTotal("266.60".toBigDecimal()).expect("267")
+    Tgspdcl.roundTotal("160.40".toBigDecimal()).expect("160")
+    Tgspdcl.roundTotal("839.28".toBigDecimal()).expect("839")
+    // Slab maths helper
+    val energyLines = (tg("60") as Result.Calculation).lines.filter { it.charge == Charge.ENERGY }
+    check(Tgspdcl.slabMaths(energyLines) == "50×1.95 + 10×3.10 = 128.50")
+    // Edge cases: invalid
+    val st = LocalDate.parse("2026-11-06")
+    Tgspdcl.calculate(Cycle(st, st.plusMonths(1), "0".toBigDecimal()), home) as Result.Calculation
+    Tgspdcl.calculate(Cycle(st, st.plusMonths(1), "0".toBigDecimal()),
+        TgAccount((-1).toBigDecimal())).reject(Issue.INVALID_INPUT)
+    // Reject non-monthly
+    val tgStart = LocalDate.parse("2026-11-01")
+    Tgspdcl.calculate(Cycle(tgStart, tgStart.plusDays(36), 158.toBigDecimal()), home)
+        .reject(Issue.NON_MONTHLY_CYCLE)
+    println("TGSPDCL tariff checks passed (energy slabs, fixed, customer, duty, rounding, categories).")
+}
+
 fun main() {
     upCases()
     mhCases()
+    tgCases()
     // Compare every adjacent unit with the independently listed marginal component price.
     var previous = mh("0").subtotal
     for (unit in 1..1000) {

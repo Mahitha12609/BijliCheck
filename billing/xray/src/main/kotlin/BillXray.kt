@@ -90,6 +90,17 @@ object BillXray {
             Msedcl.calculate(it, account, evidence.amounts)
         }
 
+    fun verify(bill: Bill, evidence: Evidence, account: TgAccount): Report {
+        val category = account.category?.name ?: when {
+            bill.cycle.kWh <= 100.toBigDecimal() -> "LT_I_A"
+            bill.cycle.kWh <= 200.toBigDecimal() -> "LT_I_B_i"
+            else -> "LT_I_B_ii"
+        }
+        return inspect(bill, evidence, "TGSPDCL", category) {
+            Tgspdcl.calculate(it, account, evidence.amounts)
+        }
+    }
+
     private fun inspect(
         bill: Bill, evidence: Evidence, licensee: String, category: String,
         calculate: (Cycle) -> Tariff
@@ -178,6 +189,10 @@ object BillXray {
                     val observed = bill.charges[charge] ?: if (bill.breakdownComplete) BigDecimal.ZERO else null
                     val target = expected[charge] ?: if (issues.isEmpty()) BigDecimal.ZERO else null
                     if (observed?.signum() == 0 && target?.signum() == 0) continue
+                    if (charge == Charge.TRUE_UP) {
+                        checks.add(Finding(Check.CHARGE, Status.REVIEW, observed?.toPlainString(), null, charge = Charge.TRUE_UP))
+                        continue
+                    }
                     val provisional = when (charge) {
                         Charge.TAXES, Charge.OTHER, Charge.FUEL, Charge.ARREARS,
                         Charge.CREDITS, Charge.PRIOR_ROUNDING -> false
@@ -188,8 +203,12 @@ object BillXray {
                     compare(Check.CHARGE, observed, target, charge, provisional = provisional)
                 }
                 // The engine returns pre-rounding amounts. Printed rounding is not independently verified.
+                // Include true-up (not independently calculable) in the net comparison when present.
                 val printedNet = bill.printedRounding?.let { bill.payable?.subtract(it) }
-                compare(Check.NET, printedNet, tariff.netBeforeUtilityRounding)
+                val netForCompare = tariff.netBeforeUtilityRounding?.let { net ->
+                    bill.charges[Charge.TRUE_UP]?.let { net + it } ?: net
+                }
+                compare(Check.NET, printedNet, netForCompare)
                 if (bill.printedRounding != null && bill.printedRounding.signum() != 0) {
                     checks.add(Finding(Check.BREAKDOWN, Status.REVIEW))
                 }
