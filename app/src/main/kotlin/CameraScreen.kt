@@ -89,7 +89,9 @@ fun CameraScreen() {
     val shot = reviewing
     val capture = mode
     if (capture == null) {
-        Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say)
+        Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE })
+    } else if (capture == Mode.INVESTIGATE) {
+        InvestigationEntry(store, { ModeTabs(capture, true) { mode = it } }, { mode = null }, ::say)
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (shot == null) {
@@ -333,6 +335,7 @@ internal fun ViewfinderFrame(
 internal fun ModeTabs(mode: Mode?, enabled: Boolean, onMode: (Mode?) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(22.dp)) {
         for ((each, name) in listOf(
+            Mode.INVESTIGATE to R.string.inv_mode_tab,
             Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill,
             null to R.string.mode_records
         )) Tab(stringResource(name), mode == each, enabled) { onMode(each) }

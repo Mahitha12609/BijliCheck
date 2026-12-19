@@ -14,7 +14,9 @@ enum class Mode(val prefix: String, val extension: String) {
     PHOTO("meter", "jpg"),
     BILL("bill", "jpg"),
     APPLIANCE("appliance", "jpg"),
-    LED("led", "mp4")
+    LED("led", "mp4"),
+    /** Not a capture mode — navigates to the guided investigation flow. */
+    INVESTIGATE("investigate", "jpg")
 }
 
 /** A meter as the user confirmed it from its photo. */
