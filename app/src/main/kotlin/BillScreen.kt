@@ -226,7 +226,7 @@ private fun YesNo(@StringRes name: Int, value: Boolean?, tried: Boolean, onChang
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choice(@StringRes name: Int, options: List<Pair<T, String>>, value: T?, tried: Boolean, onChange: (T) -> Unit) {
+internal fun <T> Choice(@StringRes name: Int, options: List<Pair<T, String>>, value: T?, tried: Boolean, onChange: (T) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp)) {
         BasicText(stringResource(name), style = Look.Body.copy(color = if (tried && value == null) Look.Lamp else Look.Ink))
         FlowRow {

@@ -1,6 +1,6 @@
 package bijlicheck.vision.pulse
 
-import java.util.Properties
+import java.io.Serializable
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -23,7 +23,7 @@ data class PulseCount(
     val timing: Timing,
     val seconds: Double,
     val secondsPerPulse: Double? = null
-)
+) : Serializable
 
 private const val CANDIDATES = 12
 private const val REACH = 2 // Cells the light may wander from its usual place.
@@ -155,12 +155,4 @@ private fun median(values: DoubleArray): Double {
     if (values.isEmpty()) return 0.0
     values.sort()
     return values[values.size / 2]
-}
-
-fun pulseRecord(count: PulseCount) = Properties().apply {
-    setProperty("pulses", count.pulses.toString())
-    setProperty("timing", count.timing.name)
-    setProperty("seconds", count.seconds.toString())
-    count.secondsPerPulse?.let { setProperty("secondsPerPulse", it.toString()) }
-    setProperty("method", "1") // Raise this when countPulses changes its results.
 }

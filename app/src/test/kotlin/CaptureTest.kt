@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.time.Instant
 import java.time.LocalDate
@@ -74,6 +75,37 @@ class CaptureTest {
         assertEquals(
             listOf(OwnReading("1234567", LocalDate.parse("2026-12-20"), "4827.3".toBigDecimal())), store.readings()
         )
+    }
+
+    @Test
+    fun keepsATestInOnePiece() {
+        val films = listOf(at, at.plusSeconds(90)).map { store.newFile(Mode.LED, it).apply { writeText("film") } }
+        val record = Properties().apply { setProperty("serial", "1234567") }
+        // The second film goes missing, so no record may claim the test is complete.
+        films[1].delete()
+        assertThrows(IOException::class.java) { store.keepTest(films, record, at) }
+        assertFalse(saved.list()!!.any { it.startsWith("test-") })
+        films[1].writeText("film")
+        store.keepTest(films, record, at)
+        assertEquals(
+            setOf("led-20261219T184507042Z.mp4", "led-20261219T184637042Z.mp4", "test-20261219T184507042Z.properties"),
+            saved.list()!!.toSet()
+        )
+        assertTrue(store.readings().isEmpty())
+    }
+
+    @Test
+    fun remembersTheLastMeterWithAPulseRate() {
+        assertNull(store.lastMeter())
+        for ((seconds, values) in listOf(
+            0L to mapOf("confirmed.serial" to "1", "confirmed.impPerKwh" to "1600"),
+            60L to mapOf("confirmed.serial" to "2", "confirmed.impPerKwh" to "3200"),
+            120L to mapOf("confirmed.serial" to "3", "read.impPerKwh" to "800")
+        )) store.keep(
+            store.newFile(Mode.PHOTO, at.plusSeconds(seconds)).apply { writeText("x") },
+            Properties().apply { putAll(values) }
+        )
+        assertEquals(SavedMeter("2", 3200), store.lastMeter())
     }
 
     @Test

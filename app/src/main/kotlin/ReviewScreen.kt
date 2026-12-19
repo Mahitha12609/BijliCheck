@@ -2,6 +2,7 @@ package bijlicheck.vision.camera
 
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,10 +55,10 @@ import bijlicheck.vision.meter.parsePulseRate
 import bijlicheck.vision.meter.parseReading
 import bijlicheck.vision.meter.recogniseMeter
 import bijlicheck.vision.pulse.PulseCount
-import bijlicheck.vision.pulse.Timing
 import bijlicheck.vision.pulse.countPulses
-import bijlicheck.vision.pulse.pulseRecord
 import bijlicheck.vision.pulse.readBrightness
+import bijlicheck.vision.truth.Load
+import bijlicheck.vision.truth.checkLoad
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -225,25 +226,32 @@ internal fun Actions(
     }
 }
 
-/** How far counting has got. [count] stays null if the video could not be read. */
+/** How far counting has got. [count] stays null if the film could not be read. */
 internal data class Counting(val progress: Float = 0f, val done: Boolean = false, val count: PulseCount? = null)
 
+/** Counts the blinks in [video] unless they are already [known], and lets [screen] show the count and the film. */
 @Composable
-fun VideoReview(video: File, onKeep: (Properties?) -> Unit, onRetake: () -> Unit) {
-    BackHandler(onBack = onRetake)
-    var counting by remember(video) { mutableStateOf(Counting()) }
+internal fun VideoReview(
+    video: File,
+    known: PulseCount?,
+    onCounted: (PulseCount) -> Unit,
+    screen: @Composable (Counting, @Composable () -> Unit) -> Unit
+) {
+    var counting by remember(video) { mutableStateOf(if (known != null) Counting(1f, true, known) else Counting()) }
     LaunchedEffect(video) {
+        if (known != null) return@LaunchedEffect
         val count = try {
             val brightness = readBrightness(video) { counting = Counting(it) }
             withContext(Dispatchers.Default) { countPulses(brightness) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null // The video can still be saved as evidence.
+            null
         }
         counting = Counting(1f, true, count)
+        count?.let(onCounted)
     }
-    BlinkCheck(counting, onKeep, onRetake) {
+    screen(counting) {
         AndroidView(factory = {
             VideoView(it).apply {
                 setOnPreparedListener { player ->
@@ -256,27 +264,44 @@ fun VideoReview(video: File, onKeep: (Properties?) -> Unit, onRetake: () -> Unit
     }
 }
 
+/** The film with the appliance running. */
+@Composable
+internal fun LoadCheck(counting: Counting, onRetake: () -> Unit, onNext: () -> Unit, video: @Composable () -> Unit) {
+    val load = if (counting.done) checkLoad(counting.count) else null
+    val (title, note) = when (load) {
+        null -> R.string.counting_title to R.string.counting_note
+        Load.GOOD -> R.string.count_steady_title to R.string.count_steady_note
+        Load.UNSURE -> R.string.count_unsure_title to R.string.count_unsure_note
+        Load.NO_BLINKS -> R.string.count_none_title to R.string.count_none_note
+        Load.TOO_SHORT -> R.string.short_title to R.string.load_short_note
+        Load.UNREADABLE -> R.string.count_failed_title to R.string.count_failed_note
+    }
+    BlinkCheck(
+        counting, title, stringResource(note), load != null && load != Load.GOOD, stringResource(R.string.see_result),
+        load == Load.GOOD, onNext, onRetake, video = video
+    )
+}
+
 @Composable
 internal fun BlinkCheck(
     counting: Counting,
-    onKeep: (Properties?) -> Unit,
+    @StringRes title: Int,
+    note: String,
+    alarm: Boolean,
+    next: String,
+    canGoOn: Boolean,
+    onNext: () -> Unit,
     onRetake: () -> Unit,
+    extra: @Composable () -> Unit = {},
     video: @Composable () -> Unit
 ) {
     val count = counting.count
     Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink), Alignment.Center) { video() }
-        Column(Modifier.padding(20.dp, 18.dp, 20.dp, 20.dp)) {
-            val (title, note) = when {
-                !counting.done -> R.string.counting_title to R.string.counting_note
-                count == null -> R.string.count_failed_title to R.string.count_failed_note
-                count.timing == Timing.STEADY -> R.string.count_steady_title to R.string.count_steady_note
-                count.timing == Timing.UNSURE -> R.string.count_unsure_title to R.string.count_unsure_note
-                else -> R.string.count_none_title to R.string.count_none_note
-            }
-            val doubtful = counting.done && count?.timing != Timing.STEADY
-            BasicText(stringResource(title), style = Look.Title.copy(color = if (doubtful) Look.Lamp else Look.Ink))
-            BasicText(stringResource(note), Modifier.padding(top = 4.dp, bottom = 14.dp), Look.Body)
+        // Limited, so a long note never pushes the film off a small screen.
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()).padding(20.dp, 18.dp, 20.dp, 20.dp)) {
+            BasicText(stringResource(title), style = Look.Title.copy(color = if (alarm) Look.Lamp else Look.Ink))
+            BasicText(note, Modifier.padding(top = 4.dp, bottom = 14.dp), Look.Body)
             Rule()
             if (!counting.done) {
                 Fact(stringResource(R.string.watched), "${(counting.progress * 100).toInt()}%")
@@ -287,14 +312,15 @@ internal fun BlinkCheck(
                     Fact(stringResource(R.string.blink_every), stringResource(R.string.seconds_exact, it))
                 }
             }
+            extra()
         }
         Rule()
-        Actions(stringResource(R.string.save_video), counting.done, onRetake) { onKeep(count?.let(::pulseRecord)) }
+        Actions(next, canGoOn, onRetake, onKeep = onNext)
     }
 }
 
 @Composable
-private fun Fact(name: String, value: String, large: Boolean = false) {
+internal fun Fact(name: String, value: String, large: Boolean = false) {
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         BasicText(name, style = Look.Body)
         BasicText(value, style = if (large) Look.Digits.copy(fontSize = 34.sp) else Look.Digits)

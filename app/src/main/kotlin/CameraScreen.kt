@@ -81,11 +81,16 @@ fun CameraScreen() {
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
     val path = reviewing
-    if (path == null) {
-        Viewfinder(mode, { mode = it }, store, { reviewing = it.path }, ::say)
+    if (mode == Mode.LED) {
+        TruthTest(store, { ModeTabs(mode, true) { mode = it } }, ::say)
+    } else if (path == null) {
+        Viewfinder(
+            mode, if (mode == Mode.BILL) R.string.hint_bill else R.string.hint_photo,
+            { enabled -> ModeTabs(mode, enabled) { mode = it } }, store, { reviewing = it.path }, ::say
+        )
     } else {
         val file = File(path)
-        fun keep(record: Properties? = null) {
+        fun keep(record: Properties) {
             try {
                 store.keep(file, record)
                 say(R.string.saved)
@@ -98,18 +103,16 @@ fun CameraScreen() {
             file.delete()
             reviewing = null
         }
-        when (mode) {
-            Mode.PHOTO -> PhotoReview(file, ::keep, ::retake)
-            Mode.BILL -> BillReview(file, store::readings, ::keep, ::retake)
-            Mode.LED -> VideoReview(file, ::keep, ::retake)
-        }
+        if (mode == Mode.BILL) BillReview(file, store::readings, ::keep, ::retake) else PhotoReview(file, ::keep, ::retake)
     }
 }
 
+/** [heading] is told whether the camera is free, so nobody can leave in the middle of a recording. */
 @Composable
-private fun Viewfinder(
+internal fun Viewfinder(
     mode: Mode,
-    onMode: (Mode) -> Unit,
+    @StringRes hint: Int,
+    heading: @Composable (Boolean) -> Unit,
     store: CaptureStore,
     onCaptured: (File) -> Unit,
     onError: (Int) -> Unit
@@ -206,7 +209,7 @@ private fun Viewfinder(
         return
     }
     ViewfinderFrame(
-        mode, onMode,
+        mode, hint, heading,
         busy = takingPhoto || !ready,
         recordedSeconds = if (recording != null) seconds else null,
         torchOn = if (hasTorch) torch == TorchState.ON else null,
@@ -233,7 +236,8 @@ private fun Viewfinder(
 @Composable
 internal fun ViewfinderFrame(
     mode: Mode,
-    onMode: (Mode) -> Unit,
+    @StringRes hint: Int,
+    heading: @Composable (Boolean) -> Unit,
     busy: Boolean,
     recordedSeconds: Long?,
     torchOn: Boolean?,
@@ -243,26 +247,13 @@ internal fun ViewfinderFrame(
 ) {
     val photo = mode != Mode.LED
     Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(28.dp)) {
-            for ((each, name) in listOf(
-                Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill
-            )) Tab(stringResource(name), mode == each, !busy && recordedSeconds == null) { onMode(each) }
-        }
+        Box(Modifier.padding(horizontal = 20.dp)) { heading(!busy && recordedSeconds == null) }
         Box(Modifier.weight(1f).fillMaxWidth().background(Look.Ink).clipToBounds(), Alignment.Center) {
             preview()
             Box((if (photo) Modifier.fillMaxSize().padding(26.dp) else Modifier.size(92.dp)).cornerMarks())
         }
         Column(Modifier.padding(20.dp, 14.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp)) {
-            BasicText(
-                stringResource(
-                    when (mode) {
-                        Mode.PHOTO -> R.string.hint_photo
-                        Mode.LED -> R.string.hint_led
-                        Mode.BILL -> R.string.hint_bill
-                    }
-                ),
-                Modifier.heightIn(min = 46.dp), Look.Body
-            )
+            BasicText(stringResource(hint), Modifier.heightIn(min = 46.dp), Look.Body)
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 if (recordedSeconds != null) {
                     BasicText(
@@ -286,6 +277,15 @@ internal fun ViewfinderFrame(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun ModeTabs(mode: Mode, enabled: Boolean, onMode: (Mode) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        for ((each, name) in listOf(
+            Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill
+        )) Tab(stringResource(name), mode == each, enabled) { onMode(each) }
     }
 }
 

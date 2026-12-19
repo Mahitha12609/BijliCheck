@@ -133,12 +133,4 @@ class PulseCounterTest {
         }
         assertEquals(0, countPulses(Brightness(side, LongArray(0), emptyList())).pulses)
     }
-
-    @Test
-    fun recordLeavesOutUnknownSpacing() {
-        val record = pulseRecord(PulseCount(1, Timing.UNSURE, 60.0))
-        assertEquals("1", record.getProperty("pulses"))
-        assertEquals("UNSURE", record.getProperty("timing"))
-        assertNull(record.getProperty("secondsPerPulse"))
-    }
 }

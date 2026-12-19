@@ -23,6 +23,12 @@ import bijlicheck.vision.pulse.countPulses
 import bijlicheck.vision.pulse.readBrightness
 import bijlicheck.vision.text.openPhoto
 import bijlicheck.vision.text.readText
+import bijlicheck.vision.truth.ApplianceLabel
+import bijlicheck.vision.truth.Take
+import bijlicheck.vision.truth.TestEntry
+import bijlicheck.vision.truth.Verdict
+import bijlicheck.vision.truth.judge
+import bijlicheck.vision.truth.readApplianceLabel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -139,6 +145,37 @@ class VisionOnPhoneTest {
             Log.i("BijliCheck", "$value $unit $slant read as ${label.details.kwh} in ${(System.nanoTime() - began) / 1_000_000} ms")
             assertEquals("$value $unit", expected?.toBigDecimal(), label.details.kwh)
             assertEquals("12345678", label.details.serial)
+        }
+    }
+
+    /** The whole test: a quiet minute, an appliance label, and a minute of blinks from a meter counting 1300 W. */
+    @Test
+    fun testsAMeter() = temporary("quiet.mp4") { quiet ->
+        temporary("label.jpg") { label ->
+            temporary("load.mp4") { load ->
+                film(quiet, seconds = 52) { false }
+                val spacing = 3_600_000 / (3200 * 1300.0)
+                film(load, seconds = 25) { t -> (t - 0.3).let { it > 0 && it % spacing < 0.05 } }
+                photo(label, 2000, 1200) { canvas, paint ->
+                    paint.textSize = 70f
+                    canvas.drawText("ELECTRIC KETTLE  Model EK-12", 150f, 300f, paint)
+                    canvas.drawText("230V~  50Hz  1000W", 150f, 480f, paint)
+                }
+                val (off, on, read) = runBlocking {
+                    Triple(
+                        countPulses(readBrightness(quiet)), countPulses(readBrightness(load)),
+                        readApplianceLabel(readText(openPhoto(label)).text)
+                    )
+                }
+                Log.i("BijliCheck", "$off $on $read")
+                assertEquals(ApplianceLabel(1000..1000, 230..230), read)
+                val result = judge(
+                    TestEntry(null, "3200", true, Take("", off), "1000", "230", "230", load = Take("", on))
+                )!!
+                Log.i("BijliCheck", "$result")
+                assertEquals(1300.0, result.metered.toDouble(), 13.0)
+                assertEquals(Verdict.HIGH, result.verdict)
+            }
         }
     }
 

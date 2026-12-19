@@ -17,8 +17,12 @@ import java.util.Properties
 enum class Mode(val prefix: String, val extension: String) {
     PHOTO("meter", "jpg"),
     BILL("bill", "jpg"),
+    APPLIANCE("appliance", "jpg"),
     LED("led", "mp4")
 }
+
+/** A meter as the user confirmed it from its photo. */
+data class SavedMeter(val serial: String?, val impPerKwh: Int)
 
 /** New captures wait in [pending] until the user reviews them. Kept ones move to [saved]. */
 class CaptureStore(private val pending: File, private val saved: File) {
@@ -47,12 +51,46 @@ class CaptureStore(private val pending: File, private val saved: File) {
         }
     }
 
-    /** Readings the user confirmed on saved meter photos, dated by when each photo was taken. */
-    fun readings(): List<OwnReading> = saved.listFiles().orEmpty()
+    /**
+     * Keeps the films and photo of one test with a single record. If saving fails part way, calling this again
+     * carries on with the files that are still waiting.
+     */
+    fun keepTest(files: List<File>, record: Properties, at: Instant = Instant.now()) {
+        Files.createDirectories(saved.toPath())
+        for (file in files) {
+            val target = File(saved, file.name)
+            if (file.exists() || !target.exists()) Files.move(file.toPath(), target.toPath())
+        }
+        // Written last, so a record never names a file that is missing.
+        val notes = File(saved, "test-${STAMP.format(at)}.properties")
+        try {
+            notes.bufferedWriter().use { record.store(it, null) }
+        } catch (e: IOException) {
+            notes.delete()
+            throw e
+        }
+    }
+
+    /** The meter the user photographed last, if they confirmed its pulse rate. */
+    fun lastMeter(): SavedMeter? = meterRecords().sortedByDescending { it.name }.firstNotNullOfOrNull { file ->
+        try {
+            val record = load(file)
+            record.getProperty("confirmed.impPerKwh")?.toIntOrNull()?.let { SavedMeter(record.getProperty("confirmed.serial"), it) }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun meterRecords() = saved.listFiles().orEmpty()
         .filter { it.name.startsWith("${Mode.PHOTO.prefix}-") && it.extension == "properties" }
+
+    private fun load(file: File) = Properties().apply { file.bufferedReader().use { load(it) } }
+
+    /** Readings the user confirmed on saved meter photos, dated by when each photo was taken. */
+    fun readings(): List<OwnReading> = meterRecords()
         .mapNotNull { file ->
             try {
-                val record = Properties().apply { file.bufferedReader().use { load(it) } }
+                val record = load(file)
                 val taken = LocalDateTime.parse(file.nameWithoutExtension.substringAfter('-'), STAMP).atZone(ZoneOffset.UTC)
                 OwnReading(
                     record.getProperty("confirmed.serial") ?: return@mapNotNull null,

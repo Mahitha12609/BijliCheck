@@ -11,9 +11,13 @@ Open the folder in Android Studio, or build with JDK 17 and the Android SDK (pla
 
 Requires Android 8.0 or later. On Windows, clone to a short path such as `C:\dev\BijliCheck`.
 
-Camera code is in `app/src/main/kotlin`. **Blinking light** records the meter's LED for up to one minute, without sound, at the fastest steady frame rate CameraX reports for the back camera. Saved captures go to the app's private `files/evidence` folder, named by UTC time.
+Camera code is in `app/src/main/kotlin`. **Meter test** checks whether the meter counts correctly. The user films its LED with everything off, then with one heating appliance of known power. `TruthTest.kt` turns the pace of the blinks into watts and compares that with what the appliance could really use: the label, the voltage at the meter if known, the 10% less or 5% more that a heating appliance is allowed, the meter's own tolerance, and whatever was still on in the first film. The result says how far off a meter must be before the test would notice. It is a screening test, not a certificate.
 
-The app then counts the blinks in that video. It finds the light near the middle of the picture, compares it with its surroundings in every frame, and reports a count as sure only if the blinks are evenly spaced throughout. Very fast blinking, gaps in the video, or two lights blinking at different rates are reported as unsure.
+The appliance's power and voltage are read from a photo of its label, or typed in. A label with two settings is left for the user to choose. Both films, the label photo and one `test-*.properties` record are saved together. The place is added only if the user taps **Add place**; location permission is asked for at that moment.
+
+Films are up to one minute long, without sound, at the fastest steady frame rate CameraX reports for the back camera. Saved captures go to the app's private `files/evidence` folder, named by UTC time.
+
+The app counts the blinks in each film. It finds the light near the middle of the picture, compares it with its surroundings in every frame, and reports a count as sure only if the blinks are evenly spaced throughout. Very fast blinking, gaps in the video, or two lights blinking at different rates are reported as unsure.
 
 **Meter photo** reads the printed label with ML Kit's bundled text model and suggests the meter number, pulse rate, phase and make. The user checks these before saving. A `.properties` file beside the photo keeps both the suggested and the confirmed values.
 
@@ -21,6 +25,6 @@ The kWh number on the display is read by `SegmentDisplay.kt`, because text model
 
 **Bill** reads a photo of a bill, lets the user correct every line, then checks it with the code in `billing`: the sum of the charges, the units against the readings, and the domestic tariffs of MSEDCL and the UP companies. Billed readings are compared with the user's own saved meter photos. Results are split into what does not match, what to ask about, what matches and what could not be checked. Charges are compared with the tariff only when the bill covers exactly one month. Bill text is read in English only.
 
-The app reads photos the user takes and nothing else: no messages, notifications or other records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
+The app reads photos the user takes and nothing else: no messages, notifications or other personal records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
 
 The app has no internet permission, and ML Kit's usage reporting is removed in the manifest.
