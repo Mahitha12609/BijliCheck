@@ -3,9 +3,6 @@ package bijlicheck.vision.records
 import bijlicheck.vision.bill.BillEntry
 import bijlicheck.vision.bill.BillField
 import bijlicheck.vision.bill.BillResult
-import bijlicheck.vision.bill.Line
-import bijlicheck.vision.bill.Note
-import bijlicheck.vision.bill.checkBill
 import bijlicheck.vision.bill.plainSerial
 import java.math.BigDecimal
 import java.math.RoundingMode
