@@ -77,7 +77,6 @@ fun Finding.title(language: Language): String {
 
 /** User-facing verdict for a charge-line check. */
 val Finding.verdict: String get() = when {
-    check == Check.CHARGE && charge == Charge.TRUE_UP -> "CANNOT_VERIFY"
     status == Status.DIFFERENCE -> "FLAG"
     status == Status.MATCH -> "PASS"
     else -> "CANNOT_VERIFY"
@@ -87,7 +86,6 @@ val Finding.verdict: String get() = when {
 fun Finding.verdictLine(language: Language, mathsEn: String? = null, mathsHi: String? = null): String {
     fun t(en: String, hi: String) = if (language == Language.HINDI) hi else en
     val v = when {
-        check == Check.CHARGE && charge == Charge.TRUE_UP -> t("CANNOT_VERIFY", "सत्यापित नहीं")
         status == Status.DIFFERENCE -> t("FLAG", "फ्लैग")
         status == Status.MATCH -> t("PASS", "पास")
         else -> t("CANNOT_VERIFY", "सत्यापित नहीं")

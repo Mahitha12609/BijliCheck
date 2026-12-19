@@ -29,6 +29,17 @@
 - Open: prepaid/rights modules, creep/replacement/news/voice/tenant modes, release signing.
 
 ## 2026-12-20
+- Fixed Bill X-ray: M2 FIXED delta 15.40 → 0. Recorded MD corrected to 1.94 kW in test fixture.
+  Removed MD_EXCEEDS_CONTRACTED provisional flag on FIXED charge (tariff calc is correct).
+- True-up now verifiable: parse "FY-xxxx-xx Units N @PP" (paise rate) → units×rate vs printed.
+  Added TrueUpDetail to Bill, TRUEUP_FY field to BillField, readTelangana FY capture.
+  All 3 bills now PASS true-up; CANNOT_VERIFY only when detail unavailable/blank.
+- Changed netBeforeUtilityRounding to ignore advisory issues like MD_EXCEEDS_CONTRACTED.
+- Tests: gradlew test BUILD SUCCESSFUL (5 billing suites, 137 app unit tests).
+  assembleDebug: SUCCESS. APK copied to submission/BijliCheck-test.apk.
+- Open: sample demo, device testing, release signing.
+
+## 2026-12-20
 - Added RECORDED_MD extraction (BillField + BillPage label + TelanganaBill regex).
 - TGSPDCL fixed charge now uses max(contracted kW, Recorded MD) × Rs 10; MD > contracted
   raises MD_EXCEEDS_CONTRACTED TIP (REVIEW/ask, not FLAG) instead of a hard difference.

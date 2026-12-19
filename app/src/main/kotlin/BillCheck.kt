@@ -24,6 +24,7 @@ import bijlicheck.billing.xray.Evidence
 import bijlicheck.billing.xray.Finding
 import bijlicheck.billing.xray.Meter
 import bijlicheck.billing.xray.Status
+import bijlicheck.billing.xray.TrueUpDetail
 import bijlicheck.vision.records.meterKey
 import java.io.Serializable
 import java.math.BigDecimal
@@ -51,7 +52,7 @@ data class BillEntry(
     /** Filled in, but not in a form that can be used. */
     fun isWrong(field: BillField): Boolean {
         val typed = text[field].orEmpty()
-        if (typed.isBlank() || field == BillField.METER || field == BillField.CATEGORY) return false
+        if (typed.isBlank() || field == BillField.METER || field == BillField.CATEGORY || field == BillField.TRUEUP_FY) return false
         if (field == BillField.FROM || field == BillField.TO) {
             val date = date(field) ?: return true
             return field == BillField.TO && date(BillField.FROM)?.let { it >= date } == true
@@ -163,13 +164,14 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val gap = payable - charges.values.fold(BigDecimal.ZERO, BigDecimal::add)
     val rounding = entry.number(BillField.ROUNDING)
         ?: BigDecimal.ZERO.takeIf { gap.signum() == 0 || gap.abs() >= BigDecimal.TEN }
+    val trueUp = parseTrueUp(entry.text[BillField.TRUEUP_FY] ?: entry.text[BillField.PP_TRUE_UP])
     // The connection is the user's only one here, so the consumer number is not needed.
     val meter = Meter("home", serial(entry).ifEmpty { "not given" }, "import-kWh")
     fun bill(licensee: String, category: String) = Bill(
         meter, licensee, if (entry.supply == Supply.SHOP) "SHOP" else category, Cycle(from, to, units),
         entry.number(BillField.OPENING), entry.number(BillField.CLOSING), entry.number(BillField.MULTIPLIER),
         if (entry.actualReading == true) Basis.ACTUAL else Basis.ESTIMATED, charges, entry.everyCharge == true,
-        rounding, payable, sourceId, confirmed = true
+        rounding, payable, sourceId, confirmed = true, trueUpDetail = trueUp
     )
     // Taxes, dues and credits printed on the bill are its own claims, so they are not used as evidence.
     val evidence = Evidence(meter, null, emptyList(), BillAmounts())
@@ -228,6 +230,15 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     if (from.plusMonths(1) < to) ask.add(Line.Own(Note.LONG_PERIOD, amount = ChronoUnit.DAYS.between(from, to).toBigDecimal()))
     compareWithOwn(entry, from, to, units, own, wrong, ask, right, unchecked)
     return BillResult(wrong, ask, right, unchecked)
+}
+
+/** Parse "FY-xxxx-xx Units N @50P" (P = paise) from a true-up line or TRUEUP_FY field. */
+internal fun parseTrueUp(raw: String?): TrueUpDetail? {
+    if (raw == null) return null
+    val unitsMatch = Regex("""Units\s+(\d+)\s+@(\d+)P""", RegexOption.IGNORE_CASE).find(raw) ?: return null
+    val units = unitsMatch.groupValues[1].toBigDecimalOrNull() ?: return null
+    val rate = unitsMatch.groupValues[2].toBigDecimalOrNull()?.movePointLeft(2) ?: return null
+    return TrueUpDetail(units, rate)
 }
 
 private fun serial(entry: BillEntry) = plainSerial(entry.text[BillField.METER].orEmpty())

@@ -16,6 +16,8 @@ enum class Basis { ACTUAL, ESTIMATED, AVERAGE, UNKNOWN }
 /** Signed INR components, aggregated by charge. Rebates and credits are negative.
  * A complete breakdown treats omitted components as zero. Include printed rounding separately.
  */
+data class TrueUpDetail(val units: BigDecimal, val rate: BigDecimal)
+
 data class Bill(
     val meter: Meter,
     val licensee: String,
@@ -31,7 +33,8 @@ data class Bill(
     val payable: BigDecimal?,
     val sourceId: String,
     val confirmed: Boolean,
-    val originalExtractedFields: Map<String, String> = emptyMap()
+    val originalExtractedFields: Map<String, String> = emptyMap(),
+    val trueUpDetail: TrueUpDetail? = null
 )
 
 /** Independent account and ledger information. Never fill amounts from the disputed bill. */
@@ -200,7 +203,13 @@ object BillXray {
                     val target = expected[charge] ?: if (issues.isEmpty()) BigDecimal.ZERO else null
                     if (observed?.signum() == 0 && target?.signum() == 0) continue
                     if (charge == Charge.TRUE_UP) {
-                        checks.add(Finding(Check.CHARGE, Status.REVIEW, observed?.toPlainString(), null, charge = Charge.TRUE_UP))
+                        val detail = bill.trueUpDetail
+                        if (detail != null) {
+                            val expectedTrueUp = detail.units * detail.rate
+                            compare(Check.CHARGE, observed, expectedTrueUp, Charge.TRUE_UP)
+                        } else {
+                            checks.add(Finding(Check.CHARGE, Status.REVIEW, observed?.toPlainString(), null, charge = Charge.TRUE_UP))
+                        }
                         continue
                     }
                     val provisional = when (charge) {
@@ -208,7 +217,6 @@ object BillXray {
                         Charge.CREDITS, Charge.PRIOR_ROUNDING -> false
                         else -> Issue.UP_START_UNCONFIRMED in issues || Issue.AP_RATES_UNCONFIRMED in issues ||
                             Issue.CHECK_DISCOUNT_COMBINATION in issues ||
-                            (Issue.MD_EXCEEDS_CONTRACTED in issues && charge == Charge.FIXED) ||
                             (Issue.MH_RATE_CONFLICT in issues && charge != Charge.FIXED)
                     }
                     compare(Check.CHARGE, observed, target, charge, provisional = provisional)

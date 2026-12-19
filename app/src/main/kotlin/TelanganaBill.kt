@@ -51,9 +51,18 @@ internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, St
         return signed.removePrefix("+").takeIf { parseNumber(it) != null &&
             Regex("""-?(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.\d{1,2})?""").matches(it) }
     }
+    var pendingTrueUpAmount: String? = null
     for (raw in lines) {
         val line = raw.trim().replace('−', '-').replace('–', '-')
             .replace(Regex("""\s*([/.])\s*"""), "$1")
+        // Capture FY-xxxx-xx Units N @PP from the line right after the PP TRUEUP line.
+        if (pendingTrueUpAmount != null) {
+            val fyMatch = Regex("""FY-\d{4}-\d{2,4}\s+Units\s+(\d+)\s+@(\d+)P""", RegexOption.IGNORE_CASE).find(line)
+            if (fyMatch != null) {
+                put(TRUEUP_FY, "${pendingTrueUpAmount} ${fyMatch.value}")
+            }
+            pendingTrueUpAmount = null
+        }
         meterLine.find(line)?.let { put(METER, it.groupValues[1].uppercase()) }
         if (receipt("""^(?:meter|mtr)\.?\s*(?:no|number)""").containsMatchIn(line) &&
             meterLine.find(line) == null) uncertain.add(METER)
@@ -94,6 +103,9 @@ internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, St
         for ((field, regex) in moneyLines) {
             val match = regex.matchEntire(line) ?: continue
             val number = money(match.groupValues[1])
+            if (field == PP_TRUE_UP && number != null) {
+                pendingTrueUpAmount = number
+            }
             if (field == OTHER) sums.getOrPut(field) { mutableListOf() } += number
             else put(field, number)
         }

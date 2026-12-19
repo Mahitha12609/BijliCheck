@@ -102,7 +102,14 @@ sealed class Result {
     ) : Result() {
         fun amount(charge: Charge) = lines.filter { it.charge == charge }.sumOf { it.amount }
         val subtotal = lines.sumOf { it.amount }
-        val netBeforeUtilityRounding = subtotal.takeIf { issues.isEmpty() }
+        /** Net before rounding. Null when substantive issues exist; advisory issues like
+         * MD_EXCEEDS_CONTRACTED leave it intact. */
+        val netBeforeUtilityRounding = subtotal.takeIf {
+            issues.none { it in setOf(Issue.UP_START_UNCONFIRMED, Issue.AP_RATES_UNCONFIRMED,
+                Issue.MH_RATE_CONFLICT, Issue.CHECK_CATEGORY, Issue.CHECK_DISCOUNT_COMBINATION,
+                Issue.NEED_FUEL, Issue.NEED_TAXES, Issue.NEED_OTHER_CHARGES,
+                Issue.NEED_ARREARS, Issue.NEED_CREDITS, Issue.NEED_PRIOR_ROUNDING) }
+        }
     }
 }
 

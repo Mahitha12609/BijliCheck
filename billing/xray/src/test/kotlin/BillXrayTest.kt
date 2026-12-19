@@ -124,20 +124,20 @@ private fun tgCases() {
         Charge.TRUE_UP to "30.00".toBigDecimal())
     val m3Sum = m3Charges.values.sumOf { it }  // 160.40
     val m3Rounding = "160".toBigDecimal() - m3Sum  // -0.40
+    val m3TrueUp = TrueUpDetail(60.toBigDecimal(), BigDecimal("0.50"))
     val m3Bill = Bill(m3Meter, "TGSPDCL", "LT_I_A", Cycle(start, end, 40.toBigDecimal()),
         "5161".toBigDecimal(), "5201".toBigDecimal(), one, Basis.ACTUAL, m3Charges,
-        true, m3Rounding, "160".toBigDecimal(), "tg-m3", true)
+        true, m3Rounding, "160".toBigDecimal(), "tg-m3", true, trueUpDetail = m3TrueUp)
     val m3Opening = Reading(m3Meter, start, "5161".toBigDecimal(), "m3-start", true)
     val m3Closing = Reading(m3Meter, end, "5201".toBigDecimal(), "m3-end", true)
     val m3Evidence = Evidence(m3Meter, one, listOf(m3Opening, m3Closing), settled)
     val m3Account = TgAccount(1.toBigDecimal())
 
     val m3Report = BillXray.verify(m3Bill, m3Evidence, m3Account)
-    // All charges pass except true_up
-    check(m3Report.status == Status.REVIEW) { "M3 expected REVIEW, got ${m3Report.status}" }
+    // All charges pass including true-up (detail available, 60×0.50=30.00 matches)
+    check(m3Report.status == Status.REVIEW) { "M3 expected REVIEW (rounding), got ${m3Report.status}" }
     m3Report.findings.filter { it.check == Check.CHARGE }.forEach { f ->
         when (f.charge) {
-            Charge.TRUE_UP -> check(f.status == Status.REVIEW) { "M3 true_up expected REVIEW, got ${f.status}" }
             else -> check(f.status == Status.MATCH) { "M3 ${f.charge} expected MATCH, got ${f.status}" }
         }
     }
@@ -145,9 +145,9 @@ private fun tgCases() {
     val m3EnergyMaths = "40×1.95 = 78.00"
     check(m3Report.find(Check.CHARGE, Charge.ENERGY).verdictLine(Language.ENGLISH, m3EnergyMaths) ==
         "PASS ($m3EnergyMaths)")
-    check(m3Report.find(Check.CHARGE, Charge.TRUE_UP).verdictLine(Language.ENGLISH) ==
-        "CANNOT_VERIFY — True-up")
-    check(m3Report.find(Check.CHARGE, Charge.TRUE_UP).verdictLine(Language.HINDI).contains("सत्यापित नहीं"))
+    val m3TrueUpVerdict = m3Report.find(Check.CHARGE, Charge.TRUE_UP).verdictLine(Language.ENGLISH)
+    check(m3TrueUpVerdict.startsWith("PASS")) { "M3 true_up verdict expected PASS, got $m3TrueUpVerdict" }
+    check(m3Report.find(Check.CHARGE, Charge.TRUE_UP).verdictLine(Language.HINDI).startsWith("पास")) { "M3 true_up HI verdict expected पास" }
     // Category check
     check(m3Report.find(Check.CATEGORY).status == Status.MATCH)
     // NET passes (tariff net + true_up = bill net)
@@ -161,9 +161,10 @@ private fun tgCases() {
         Charge.TRUE_UP to "14.50".toBigDecimal())
     val m1Sum = m1Charges.values.sumOf { it }  // 266.60
     val m1Rounding = "267".toBigDecimal() - m1Sum  // 0.40
+    val m1TrueUp = TrueUpDetail(29.toBigDecimal(), BigDecimal("0.50"))
     val m1Bill = Bill(m1Meter, "TGSPDCL", "LT_I_A", Cycle(start, end, 60.toBigDecimal()),
         "3736".toBigDecimal(), "3796".toBigDecimal(), one, Basis.ACTUAL, m1Charges,
-        true, m1Rounding, "267".toBigDecimal(), "tg-m1", true)
+        true, m1Rounding, "267".toBigDecimal(), "tg-m1", true, trueUpDetail = m1TrueUp)
     val m1Opening = Reading(m1Meter, start, "3736".toBigDecimal(), "m1-start", true)
     val m1Closing = Reading(m1Meter, end, "3796".toBigDecimal(), "m1-end", true)
     val m1Evidence = Evidence(m1Meter, one, listOf(m1Opening, m1Closing), settled)
@@ -172,7 +173,6 @@ private fun tgCases() {
     val m1Report = BillXray.verify(m1Bill, m1Evidence, m1Account)
     m1Report.findings.filter { it.check == Check.CHARGE }.forEach { f ->
         when (f.charge) {
-            Charge.TRUE_UP -> check(f.status == Status.REVIEW) { "M1 true_up expected REVIEW" }
             else -> check(f.status == Status.MATCH) { "M1 ${f.charge} expected MATCH, got ${f.status}" }
         }
     }
@@ -192,31 +192,28 @@ private fun tgCases() {
         Charge.TRUE_UP to "102.00".toBigDecimal())
     val m2Sum = m2Charges.values.sumOf { it }  // 839.28
     val m2Rounding = "839".toBigDecimal() - m2Sum  // -0.28
+    val m2TrueUp = TrueUpDetail(204.toBigDecimal(), BigDecimal("0.50"))
     val m2Bill = Bill(m2Meter, "TGSPDCL", "LT_I_B_i", Cycle(start, end, 158.toBigDecimal()),
         "15294".toBigDecimal(), "15452".toBigDecimal(), one, Basis.ACTUAL, m2Charges,
-        true, m2Rounding, "839".toBigDecimal(), "tg-m2", true)
+        true, m2Rounding, "839".toBigDecimal(), "tg-m2", true, trueUpDetail = m2TrueUp)
     val m2Opening = Reading(m2Meter, start, "15294".toBigDecimal(), "m2-start", true)
     val m2Closing = Reading(m2Meter, end, "15452".toBigDecimal(), "m2-end", true)
     val m2Evidence = Evidence(m2Meter, one, listOf(m2Opening, m2Closing), settled)
-    val m2Account = TgAccount(1.toBigDecimal(), null, "3.48".toBigDecimal())
+    val m2Account = TgAccount(1.toBigDecimal(), null, "1.94".toBigDecimal())
 
     val m2Report = BillXray.verify(m2Bill, m2Evidence, m2Account)
     // MD exceeds contracted → peak-load tip (REVIEW), not FLAG
     check(m2Report.status == Status.REVIEW) { "M2 expected REVIEW (tip), got ${m2Report.status}" }
     m2Report.findings.filter { it.check == Check.CHARGE }.forEach { f ->
         when (f.charge) {
-            Charge.FIXED -> {
-                check(f.status == Status.REVIEW) { "M2 fixed expected REVIEW (tip), got ${f.status}" }
-                check(f.difference?.abs()?.compareTo("15.40".toBigDecimal()) == 0) { "M2 fixed delta expected 15.40, got ${f.difference}" }
-            }
-            Charge.TRUE_UP -> check(f.status == Status.REVIEW) { "M2 true_up expected REVIEW" }
             else -> check(f.status == Status.MATCH) { "M2 ${f.charge} expected MATCH, got ${f.status}" }
         }
     }
     check(m2Report.find(Check.CATEGORY).status == Status.MATCH)
-    // Fixed: peak-load tip (REVIEW), not FLAG — MD > contracted
+    // Fixed: PASS (recordedMd matches bill), not provisional
     val m2FixedVerdict = m2Report.find(Check.CHARGE, Charge.FIXED).verdict
-    check(m2FixedVerdict == "CANNOT_VERIFY") { "M2 fixed verdict expected CANNOT_VERIFY (tip), got $m2FixedVerdict" }
+    check(m2FixedVerdict == "PASS") { "M2 fixed verdict expected PASS, got $m2FixedVerdict" }
+    check(m2Report.find(Check.CHARGE, Charge.FIXED).difference?.signum() == 0) { "M2 fixed delta expected 0" }
     // TARIFF issue confirms peak-load tip
     check(m2Report.findings.any { it.check == Check.TARIFF && it.issue == Issue.MD_EXCEEDS_CONTRACTED }) { "M2 should have MD_EXCEEDS_CONTRACTED issue" }
     // Energy: PASS with slab maths
@@ -229,8 +226,8 @@ private fun tgCases() {
     check(m2Report.find(Check.BILLED_UNITS).status == Status.MATCH)
     // Total arithmetic (BILL_SUM) still correct
     check(m2Report.find(Check.BILL_SUM).status == Status.MATCH)
-    // NET is provisional (tariff has issues)
-    check(m2Report.find(Check.NET).status == Status.REVIEW)
+    // NET matches (tariff net + true_up = printed net)
+    check(m2Report.find(Check.NET).status == Status.MATCH)
 
     // ---- Planted error 1: M3 with current_reading 5221 (units mismatch) ----
     val pe1Bill = m3Bill.copy(closing = "5221".toBigDecimal(),

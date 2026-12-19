@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 /** Lines of a bill that the checks need. The name, address and consumer number are never taken from the page. */
 enum class BillField { METER, FROM, TO, OPENING, CLOSING, MULTIPLIER, UNITS, LOAD,
-    FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE, CATEGORY, PP_TRUE_UP, RECORDED_MD }
+    FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE, CATEGORY, PP_TRUE_UP, RECORDED_MD, TRUEUP_FY }
 
 enum class Utility {
     MSEDCL, PVVNL, PuVVNL, MVVNL, DVVNL, KESCO, APEPDCL, APSPDCL, APCPDCL, TGSPDCL;
