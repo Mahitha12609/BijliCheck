@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 /** Lines of a bill that the checks need. The name, address and consumer number are never taken from the page. */
 enum class BillField { METER, FROM, TO, OPENING, CLOSING, MULTIPLIER, UNITS, LOAD,
-    FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE, CATEGORY, PP_TRUE_UP }
+    FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE, CATEGORY, PP_TRUE_UP, RECORDED_MD }
 
 enum class Utility {
     MSEDCL, PVVNL, PuVVNL, MVVNL, DVVNL, KESCO, APEPDCL, APSPDCL, APCPDCL, TGSPDCL;
@@ -47,7 +47,8 @@ private val LABELS = mapOf(
     BillField.ARREARS to pattern("""\b(?:(?:previous|net|principal)\s+)?arrears?\b"""),
     BillField.CREDITS to pattern("""\b[gc]ov[ti]\.?\s+su[bp]s[il]dy\b"""),
     BillField.ROUNDING to pattern("""\bloss\s*/\s*gain\b|\bround(?:ing)?\s*(?:off|ed)?\b"""),
-    BillField.PAYABLE to pattern("""\b(?:(?:net\s+|total\s+)?(?:amount\s+payable|payable(?:\s+amount)?)|total\s+bill\s+amount|net\s+bill\s+amount)\b|\bne?t\s+bill\b(?!\s+am)""")
+    BillField.PAYABLE to pattern("""\b(?:(?:net\s+|total\s+)?(?:amount\s+payable|payable(?:\s+amount)?)|total\s+bill\s+amount|net\s+bill\s+amount)\b|\bne?t\s+bill\b(?!\s+am)"""),
+    BillField.RECORDED_MD to pattern("""\brecorded\s+MD\b|\bMD\s*\(?recorded\)?""")
 )
 
 /** Labels that end the previous value, although their own value is not used. */
@@ -229,6 +230,9 @@ private fun value(field: BillField, words: List<Word>): String? {
     }
     if (field == BillField.LOAD) {
         // Run together with its unit, and with the zeros read as letters.
+        LOAD.matchEntire(words.joinToString("") { it.text }.trim(':'))?.let { return it.groupValues[1].replace('O', '0').replace('o', '0') }
+    }
+    if (field == BillField.RECORDED_MD) {
         LOAD.matchEntire(words.joinToString("") { it.text }.trim(':'))?.let { return it.groupValues[1].replace('O', '0').replace('o', '0') }
     }
     val numbers = words.mapNotNull { NUMBER.matchEntire(it.text.trim(':', '='))?.groupValues?.get(1)?.replace(",", "") }

@@ -67,7 +67,7 @@ enum class Charge {
 
 enum class TgCategory { LT_I_A, LT_I_B_i, LT_I_B_ii }
 
-data class TgAccount(val contractedKw: BigDecimal, val category: TgCategory? = null)
+data class TgAccount(val contractedKw: BigDecimal, val category: TgCategory? = null, val recordedMd: BigDecimal? = null)
 
 data class Line(
     val charge: Charge,
@@ -82,7 +82,8 @@ enum class Issue {
     INVALID_INPUT, NON_MONTHLY_CYCLE, OUTSIDE_SCHEDULE, UNSUPPORTED_LOAD,
     CHECK_CATEGORY, NEED_HISTORY, UP_START_UNCONFIRMED, AP_RATES_UNCONFIRMED, MH_RATE_CONFLICT,
     NEED_TOD_DATA, NEED_PAYMENT_DETAILS, NEED_FUEL, NEED_TAXES, NEED_OTHER_CHARGES,
-    NEED_ARREARS, NEED_CREDITS, NEED_PRIOR_ROUNDING, CHECK_DISCOUNT_COMBINATION
+    NEED_ARREARS, NEED_CREDITS, NEED_PRIOR_ROUNDING, CHECK_DISCOUNT_COMBINATION,
+    MD_EXCEEDS_CONTRACTED
 }
 
 sealed class Result {

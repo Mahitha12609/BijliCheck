@@ -22,6 +22,7 @@ private val finalDue = receipt("""^(?:total\s+(?:amount\s+)?due|(?:net|total)\s+
 private val subtotal = receipt("""^bill\s+amount\s*[:=]?\s*(.*)$""")
 private val arrear = receipt("""^arrears(?:\s+(?:as on|after)\s+\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})?\s*[:=]?\s*(.*)$""")
 private val load = receipt("""\b(?:contracted|contract|sanctioned)\s+load\s*[:=]?\s*(\d+(?:\.\d+)?)\s*kW\b""")
+private val recordedMd = receipt("""\brecorded\s+MD\s*[:=]?\s*(\d+(?:[Oo0.]\d{1,2})?)\s*KW\b""")
 private val mf = receipt("""\bM\.?\s*F\.?\s*[:=]?\s*(\d+(?:\.\d+)?)\b""")
 private val units = receipt("""^(?:billed\s+)?units\s*[:=]?\s*(\d+(?:\.\d+)?)(?=\s|$)""")
 private val statusHeader = receipt("""date\s+(?:sts|status)\.?\s+(?:rdg|reading)""")
@@ -61,6 +62,7 @@ internal fun readTelangana(lines: List<String>, values: MutableMap<BillField, St
             put(CATEGORY, digits.uppercase().replace('I', '1') + suffix.uppercase() + " Domestic")
         }
         load.find(line)?.let { put(LOAD, it.groupValues[1]) }
+        recordedMd.find(line)?.let { put(RECORDED_MD, it.groupValues[1].replace('O', '0').replace('o', '0')) }
         mf.find(line)?.let { put(MULTIPLIER, it.groupValues[1]) }
         units.find(line)?.let { put(UNITS, it.groupValues[1]) }
         usageRow.matchEntire(line)?.let {

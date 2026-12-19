@@ -20,8 +20,12 @@ object Tgspdcl {
             TgCategory.LT_I_B_i -> ledger.slabs(Charge.ENERGY, 0 to 340, 100 to 480)
             TgCategory.LT_I_B_ii -> ledger.slabs(Charge.ENERGY, 0 to 510, 200 to 770, 300 to 900, 400 to 950, 800 to 1000)
         }
-        // Fixed charge: Rs 10 per kW of contracted load
-        ledger.add(Charge.FIXED, 10.toBigDecimal(), account.contractedKw)
+        // Fixed charge: Rs 10 per kW. Use max(contracted, recorded MD) when available.
+        val demandKw = account.recordedMd?.let { maxOf(account.contractedKw, it) } ?: account.contractedKw
+        ledger.add(Charge.FIXED, 10.toBigDecimal(), demandKw)
+        if (account.recordedMd != null && account.recordedMd > account.contractedKw) {
+            ledger.issues.add(Issue.MD_EXCEEDS_CONTRACTED)
+        }
         // Customer charge by unit slabs
         val customer = when {
             cycle.kWh <= 50.toBigDecimal() -> 40

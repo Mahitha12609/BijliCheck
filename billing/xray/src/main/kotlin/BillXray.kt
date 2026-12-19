@@ -208,6 +208,7 @@ object BillXray {
                         Charge.CREDITS, Charge.PRIOR_ROUNDING -> false
                         else -> Issue.UP_START_UNCONFIRMED in issues || Issue.AP_RATES_UNCONFIRMED in issues ||
                             Issue.CHECK_DISCOUNT_COMBINATION in issues ||
+                            (Issue.MD_EXCEEDS_CONTRACTED in issues && charge == Charge.FIXED) ||
                             (Issue.MH_RATE_CONFLICT in issues && charge != Charge.FIXED)
                     }
                     compare(Check.CHARGE, observed, target, charge, provisional = provisional)

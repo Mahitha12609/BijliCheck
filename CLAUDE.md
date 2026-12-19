@@ -36,6 +36,8 @@
 | UI tests | 137 pass |
 | Real engine-UI integration | ✅ Wired (ViewModel + withBillCheck) |
 | TGSPDCL tariff | ✅ Done |
+| Recorded MD + MD-exceeds-contracted TIP | ✅ Done |
+| TGSPDCL tariff wired in checkBill path | ✅ Done |
 | Sample demo | PENDING |
 | Device testing | PENDING |
 | Release APK | PENDING |

@@ -11,6 +11,8 @@ import bijlicheck.billing.tariff.MhAccount
 import bijlicheck.billing.tariff.MhCategory
 import bijlicheck.billing.tariff.Payment
 import bijlicheck.billing.tariff.Phase
+import bijlicheck.billing.tariff.TgAccount
+import bijlicheck.billing.tariff.TgCategory
 import bijlicheck.billing.tariff.UpAccount
 import bijlicheck.billing.tariff.UpCategory
 import bijlicheck.billing.tariff.UpLicensee
@@ -141,10 +143,15 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val units = entry.number(BillField.UNITS)!!
     val payable = entry.number(BillField.PAYABLE)!!
     val charges = CHARGES.mapNotNull { (field, charge) ->
-        entry.number(field)?.let { charge to if (charge == Charge.CREDITS) it.negate() else it }
+        val mapped = when {
+            utility == Utility.TGSPDCL && charge == Charge.TAXES -> Charge.ELECTRICITY_DUTY
+            else -> charge
+        }
+        entry.number(field)?.let { mapped to if (mapped == Charge.CREDITS) it.negate() else it }
     }.toMap().toMutableMap().apply {
         entry.number(BillField.PP_TRUE_UP)?.let { amount ->
-            this[Charge.OTHER] = (this[Charge.OTHER] ?: BigDecimal.ZERO) + amount
+            val key = if (utility == Utility.TGSPDCL) Charge.TRUE_UP else Charge.OTHER
+            this[key] = (this[key] ?: BigDecimal.ZERO) + amount
         }
     }.let { printed ->
         // Andhra bills print energy at full cost and then a subsidy. The rates are for what is left.
@@ -167,7 +174,23 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     // Taxes, dues and credits printed on the bill are its own claims, so they are not used as evidence.
     val evidence = Evidence(meter, null, emptyList(), BillAmounts())
     val report = if (utility == Utility.TGSPDCL) {
-        BillXray.verifyWithoutTariff(bill(utility.name, entry.supply!!.name), evidence)
+        val load = entry.number(BillField.LOAD)
+        val md = entry.number(BillField.RECORDED_MD)
+        if (load != null && load.signum() > 0) {
+            val tgCategory = entry.text[BillField.CATEGORY]?.let { cat ->
+                val short = cat.split(" ").firstOrNull()?.uppercase()
+                    ?.replace("1A", "I_A")?.replace("1-B", "I_B_i")?.replace("1B", "I_B_i") ?: ""
+                try { TgCategory.valueOf("LT_$short") } catch (_: IllegalArgumentException) { null }
+            }
+            val categoryName = tgCategory?.name ?: when {
+                units <= 100.toBigDecimal() -> "LT_I_A"
+                units <= 200.toBigDecimal() -> "LT_I_B_i"
+                else -> "LT_I_B_ii"
+            }
+            BillXray.verify(bill(utility.name, categoryName), evidence, TgAccount(load, tgCategory, md))
+        } else {
+            BillXray.verifyWithoutTariff(bill(utility.name, entry.supply!!.name), evidence)
+        }
     } else if (utility == Utility.MSEDCL) {
         val account = entry.maharashtraAccount()!!
         BillXray.verify(bill("MSEDCL", account.category.name), evidence, account)

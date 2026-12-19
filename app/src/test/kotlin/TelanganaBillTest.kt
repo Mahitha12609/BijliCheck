@@ -51,8 +51,8 @@ class TelanganaBillTest {
         assertTrue(result.right.filterIsInstance<Line.Own>().any { it.note == Note.OWN_READING })
         val matched = result.right.filterIsInstance<Line.Engine>().map { it.finding.check }
         assertTrue(Check.BILL_SUM in matched && Check.BILLED_UNITS in matched)
-        assertTrue(result.unchecked.filterIsInstance<Line.Engine>().any { it.finding.check == Check.TARIFF })
-        assertFalse(Check.TARIFF in matched || Check.CHARGE in matched)
+        // Tariff is now applied — charge checks appear in right (all match for this bill)
+        assertTrue(Check.CHARGE in matched)
         val altered = entry.copy(text = entry.text + (UNITS to "42") + (PAYABLE to "162"))
         val wrong = checkBill(altered, "test", emptyList()).wrong.filterIsInstance<Line.Engine>().map { it.finding.check }
         assertTrue(Check.BILL_SUM in wrong && Check.BILLED_UNITS in wrong)
@@ -133,8 +133,9 @@ class TelanganaBillTest {
         assertNull(pg.values[PP_TRUE_UP])
         val entry = BillEntry(pg.values, pg.utility, Supply.HOME, actualReading = false, everyCharge = false)
         val report = checkBill(entry, "receipt", emptyList())
-        assertTrue(report.unchecked.filterIsInstance<Line.Engine>().any { it.finding.check == Check.TARIFF })
+        // Tariff is not applied for estimated bills (xray stops at BASIS). Wrong stays empty.
         assertTrue(report.wrong.isEmpty())
+        assertTrue(report.ask.any { it is Line.Own && (it as Line.Own).note == Note.ESTIMATED })
     }
 
     @Test fun repeatedArrearsMustNotBeCountedTwice() {

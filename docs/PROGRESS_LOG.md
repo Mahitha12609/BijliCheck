@@ -27,3 +27,13 @@
 - Copied debug APK to submission/BijliCheck-test.apk.
 - Tests: gradlew test BUILD SUCCESSFUL (5 billing + 137 app unit tests). assembleDebug: SUCCESS.
 - Open: prepaid/rights modules, creep/replacement/news/voice/tenant modes, release signing.
+
+## 2026-12-20
+- Added RECORDED_MD extraction (BillField + BillPage label + TelanganaBill regex).
+- TGSPDCL fixed charge now uses max(contracted kW, Recorded MD) × Rs 10; MD > contracted
+  raises MD_EXCEEDS_CONTRACTED TIP (REVIEW/ask, not FLAG) instead of a hard difference.
+- Wired TGSPDCL tariff into checkBill (was verifyWithoutTariff) when LOAD present;
+  mapped TAXES→ELECTRICITY_DUTY and PP_TRUE_UP→TRUE_UP for TGSPDCL; correct category name.
+- Updated M2 xray assertions (peak-load tip, delta 15.40) + TelanganaBillTest tariff assertions.
+- Tests: 5 billing + 137 app unit tests pass. assembleDebug SUCCESS; APK copied to submission.
+- Open: prepaid/rights modules, creep/replacement/news/voice/tenant modes, release signing.

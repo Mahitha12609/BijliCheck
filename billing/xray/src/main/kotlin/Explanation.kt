@@ -44,6 +44,7 @@ fun Finding.title(language: Language): String {
             Issue.NEED_PRIOR_ROUNDING -> t("Confirm previous rounding.", "पिछली राउंडिंग जाँचें।")
             Issue.CHECK_CATEGORY -> t("Confirm tariff eligibility.", "टैरिफ की पात्रता जाँचें।")
             Issue.CHECK_DISCOUNT_COMBINATION -> t("Check combined rebates.", "संयुक्त छूट जाँचें।")
+            Issue.MD_EXCEEDS_CONTRACTED -> t("Recorded MD exceeds contracted load — verify billing demand.", "रिकॉर्डेड MD अनुबंधित लोड से अधिक है — बिलिंग डिमांड की जाँच करें।")
             Issue.OUTSIDE_SCHEDULE -> t("No tariff for this period.", "इस अवधि की दरें उपलब्ध नहीं हैं।")
             Issue.UNSUPPORTED_LOAD -> t("Load outside supported range.", "इस भार के लिए दरें उपलब्ध नहीं हैं।")
             Issue.INVALID_INPUT, null -> t("Check tariff inputs.", "टैरिफ की जानकारी जाँचें।")
