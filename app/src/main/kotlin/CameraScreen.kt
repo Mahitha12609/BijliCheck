@@ -293,7 +293,10 @@ private fun LiveCamera(
                 }
             },
             modifier = Modifier.fillMaxSize(),
-            update = { it.keepScreenOn = recording != null }
+            update = {
+                it.scaleType = if (mode == Mode.BILL) PreviewView.ScaleType.FIT_CENTER else PreviewView.ScaleType.FILL_CENTER
+                it.keepScreenOn = recording != null
+            }
         )
     }
 }

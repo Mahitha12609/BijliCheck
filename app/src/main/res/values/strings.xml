@@ -441,4 +441,19 @@
     <string name="preset_update">Replace saved appliance details</string>
     <string name="meter_comparison">%1$s · Your reading %2$s kWh, bill %3$s kWh. Within one day of average use. Reading times may differ.</string>
     <string name="normal_screening">A matching load test was within its expected range. This screening cannot certify meter accuracy.</string>
+    <string name="bill_expand">Tap the bill to open the full image</string>
+    <string name="bill_fit">Fit whole bill</string>
+    <string name="bill_gestures">Pinch to zoom. Drag to move around the bill.</string>
+    <string name="bill_uncertain">Check value</string>
+    <string name="bill_extracted">From photo</string>
+    <string name="bill_edited">Entered</string>
+    <string name="bill_hide_charges">Hide charge details</string>
+    <string name="bill_show_charges">Review charges and adjustments</string>
+    <string name="bill_review_charges">%1$d amounts entered. Review them before confirming the total.</string>
+    <string name="tg_checks">TGSPDCL · Check meter readings and the sum of charges. Telangana tariff rates are unavailable.</string>
+    <string name="tg_category">Printed category</string>
+    <string name="tg_true_up">PP true-up (₹)</string>
+    <string name="skip_charge_sum">Skip the charge total check</string>
+    <string name="sum_enabled">Charge total check enabled</string>
+    <string name="sum_skipped">Charge total check skipped</string>
 </resources>

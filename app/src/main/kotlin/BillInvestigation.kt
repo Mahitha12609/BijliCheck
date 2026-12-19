@@ -80,6 +80,7 @@ private class Investigation(private val input: InvestigationInput, private val l
     private fun text(en: String, hi: String) = if (language == Language.HINDI) hi else en
 
     private fun chargeName(field: BillField) = when (field) {
+        BillField.PP_TRUE_UP -> "पीपी ट्रू-अप शुल्क"
         BillField.FIXED -> "स्थिर शुल्क"
         BillField.CUSTOMER -> "उपभोक्ता शुल्क"
         BillField.FUEL -> "ईंधन शुल्क"
@@ -258,10 +259,13 @@ private class Investigation(private val input: InvestigationInput, private val l
                 text("The bill alone cannot establish whether these dues were already paid.", "सिर्फ़ बिल से पता नहीं चलता कि बकाया पहले चुकाया गया था या नहीं।"), NextAction.CHECK_RECEIPT)
         }
         for (field in listOf(BillField.FIXED, BillField.CUSTOMER, BillField.FUEL, BillField.WHEELING,
-            BillField.OTHER, BillField.TAXES, BillField.CREDITS)) {
+            BillField.OTHER, BillField.PP_TRUE_UP, BillField.TAXES, BillField.CREDITS)) {
             val amount = bill.number(field) ?: continue
             val before = prior?.entry?.number(field)
             if (before == null) {
+                if (field == BillField.PP_TRUE_UP && amount.signum() > 0) add(Cause.ADDITIONAL_CHARGES,
+                    Confidence.OBSERVED, text("The bill includes ₹${amount.display()} in PP true-up charges.", "बिल में ₹${amount.display()} पीपी ट्रू-अप शुल्क है।"),
+                    text("The rate and applicable period need confirmation.", "दर और लागू अवधि की पुष्टि ज़रूरी है।"), NextAction.REVIEW_CHARGES)
                 if (field == BillField.OTHER && amount.signum() > 0) add(Cause.ADDITIONAL_CHARGES,
                     Confidence.OBSERVED, text("Other charges total ₹${amount.display()}.", "अन्य शुल्क कुल ₹${amount.display()} हैं।"),
                     text("No comparable earlier amount is available.", "तुलना के लिए पिछली राशि नहीं है।"), NextAction.REVIEW_CHARGES)
@@ -270,7 +274,7 @@ private class Investigation(private val input: InvestigationInput, private val l
             val raisesCost = if (field == BillField.CREDITS) amount < before else amount > before
             if (raisesCost) {
                 add(Cause.ADDITIONAL_CHARGES, Confidence.OBSERVED,
-                    text("${field.name.lowercase().replaceFirstChar { it.uppercase() }} changed from ₹${before.display()} to ₹${amount.display()}.", "${chargeName(field)} ₹${before.display()} से बदलकर ₹${amount.display()} हुआ।"),
+                    text("${field.name.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }} changed from ₹${before.display()} to ₹${amount.display()}.", "${chargeName(field)} ₹${before.display()} से बदलकर ₹${amount.display()} हुआ।"),
                     text("A changed line item may reflect units, billing days or eligibility.", "बदलाव की वजह यूनिट, बिल के दिन या पात्रता हो सकती है।"), NextAction.REVIEW_CHARGES,
                     ids + prior.id)
             }

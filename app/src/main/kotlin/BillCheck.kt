@@ -49,7 +49,7 @@ data class BillEntry(
     /** Filled in, but not in a form that can be used. */
     fun isWrong(field: BillField): Boolean {
         val typed = text[field].orEmpty()
-        if (typed.isBlank() || field == BillField.METER) return false
+        if (typed.isBlank() || field == BillField.METER || field == BillField.CATEGORY) return false
         if (field == BillField.FROM || field == BillField.TO) {
             val date = date(field) ?: return true
             return field == BillField.TO && date(BillField.FROM)?.let { it >= date } == true
@@ -57,12 +57,13 @@ data class BillEntry(
         val number = number(field) ?: return true
         return when (field) {
             BillField.MULTIPLIER, BillField.LOAD -> number.signum() <= 0
-            BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS -> false
+            BillField.PP_TRUE_UP, BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS -> false
             else -> number.signum() < 0
         }
     }
 
-    fun isMissing(field: BillField) = field in NEEDED && text[field].isNullOrBlank()
+    fun isMissing(field: BillField) = field in NEEDED && text[field].isNullOrBlank() &&
+        !(utility == Utility.TGSPDCL && field == BillField.LOAD)
 
     val ready: Boolean
         get() = BillField.entries.none { isWrong(it) || isMissing(it) } && utility != null && supply != null &&
@@ -117,7 +118,7 @@ internal fun BillEntry.maharashtraAccount(): MhAccount? {
 
 internal fun BillEntry.upAccount(): UpAccount? {
     val load = number(BillField.LOAD)
-    if (utility == null || utility == Utility.MSEDCL || utility.andhra || load == null) return null
+    if (utility == null || UpLicensee.entries.none { it.name == utility.name } || load == null) return null
     val category = when (supply) {
         Supply.VILLAGE -> UpCategory.RURAL
         Supply.LOW_INCOME -> UpCategory.OTHER_LIFELINE
@@ -141,7 +142,11 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val payable = entry.number(BillField.PAYABLE)!!
     val charges = CHARGES.mapNotNull { (field, charge) ->
         entry.number(field)?.let { charge to if (charge == Charge.CREDITS) it.negate() else it }
-    }.toMap().let { printed ->
+    }.toMap().toMutableMap().apply {
+        entry.number(BillField.PP_TRUE_UP)?.let { amount ->
+            this[Charge.OTHER] = (this[Charge.OTHER] ?: BigDecimal.ZERO) + amount
+        }
+    }.let { printed ->
         // Andhra bills print energy at full cost and then a subsidy. The rates are for what is left.
         val subsidy = printed[Charge.CREDITS]
         val energy = printed[Charge.ENERGY]
@@ -161,7 +166,9 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     )
     // Taxes, dues and credits printed on the bill are its own claims, so they are not used as evidence.
     val evidence = Evidence(meter, null, emptyList(), BillAmounts())
-    val report = if (utility == Utility.MSEDCL) {
+    val report = if (utility == Utility.TGSPDCL) {
+        BillXray.verifyWithoutTariff(bill(utility.name, entry.supply!!.name), evidence)
+    } else if (utility == Utility.MSEDCL) {
         val account = entry.maharashtraAccount()!!
         BillXray.verify(bill("MSEDCL", account.category.name), evidence, account)
     } else if (utility.andhra) {

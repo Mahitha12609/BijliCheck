@@ -75,6 +75,16 @@ data class Report(
 }
 
 object BillXray {
+    /** Internal consistency only. Neither the printed category nor any rate is independently verified. */
+    fun verifyWithoutTariff(bill: Bill, evidence: Evidence): Report {
+        val report = inspect(bill, evidence, bill.licensee, bill.category) {
+            Tariff.Unsupported(Issue.OUTSIDE_SCHEDULE)
+        }
+        val checks = report.findings.filterNot { it.check == Check.CATEGORY || it.check == Check.LICENSEE }
+        return report.copy(findings = if (checks.any { it.check == Check.TARIFF }) checks else
+            checks + Finding(Check.TARIFF, Status.UNSUPPORTED, issue = Issue.OUTSIDE_SCHEDULE))
+    }
+
     fun verify(bill: Bill, evidence: Evidence, account: UpAccount) =
         inspect(bill, evidence, account.licensee.name, account.category.name) {
             Uppcl.calculate(it, account, evidence.amounts)

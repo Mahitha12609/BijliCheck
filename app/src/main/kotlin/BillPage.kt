@@ -9,10 +9,10 @@ import java.time.LocalDate
 
 /** Lines of a bill that the checks need. The name, address and consumer number are never taken from the page. */
 enum class BillField { METER, FROM, TO, OPENING, CLOSING, MULTIPLIER, UNITS, LOAD,
-    FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE }
+    FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE, CATEGORY, PP_TRUE_UP }
 
 enum class Utility {
-    MSEDCL, PVVNL, PuVVNL, MVVNL, DVVNL, KESCO, APEPDCL, APSPDCL, APCPDCL;
+    MSEDCL, PVVNL, PuVVNL, MVVNL, DVVNL, KESCO, APEPDCL, APSPDCL, APCPDCL, TGSPDCL;
 
     val andhra get() = this == APEPDCL || this == APSPDCL || this == APCPDCL
 }
@@ -21,7 +21,8 @@ enum class Utility {
 data class BillPage(
     val values: Map<BillField, String> = emptyMap(),
     val utility: Utility? = null,
-    val actualReading: Boolean? = null
+    val actualReading: Boolean? = null,
+    val uncertain: Set<BillField> = emptySet()
 )
 
 private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
@@ -54,6 +55,7 @@ private val OTHER_LABELS = pattern("""\b(?:bill|due|consumer|account|issue)\s+(?
 private val LATE = pattern("""\b(?:after|late|if\s+paid)\b""")
 
 private val UTILITIES = mapOf(
+    Utility.TGSPDCL to pattern("""\bT[ .-]*[GS][ .-]*S[ .-]*P[ .-]*D[ .-]*C[ .-]*L\b|\bsouthern\s+power\s+distribution\s+company.{0,32}telangana\b|\btelangana\s+(?:state\s+)?southern\s+power"""),
     Utility.MSEDCL to pattern("""\bMSEDCL\b|\bmahavitaran\b|\bmahadiscom\b|\bmaharashtra\s+state\s+electricity\b"""),
     Utility.PVVNL to pattern("""\bPVVNL\b|\bpaschimanchal\b"""),
     Utility.PuVVNL to pattern("""\bPuVVNL\b|\bpurvanchal\b"""),
@@ -102,11 +104,18 @@ fun readBillPage(page: PageText): BillPage {
     checkMultiplier(values)
     val lines = rows.map { row -> row.joinToString(" ") { it.text } }
     val estimated = lines.any(ESTIMATED::containsMatchIn)
-    return BillPage(
-        values,
-        UTILITIES.filterValues { name -> lines.any(name::containsMatchIn) }.keys.singleOrNull(),
-        if (estimated) false else if (lines.any(ACTUAL::containsMatchIn)) true else null
-    )
+    val names = UTILITIES.filterValues { name -> lines.any(name::containsMatchIn) }.keys
+    val thermal = names.isEmpty() && looksLikeTelangana(lines)
+    // A photographed top edge sometimes clips the first character of the heading.
+    val utility = if (thermal && lines.take(4).any { pattern("""^\s*[I1]?GSPDCL\b""").containsMatchIn(it) })
+        Utility.TGSPDCL else names.singleOrNull()
+    val uncertain = found.filter { (field, options) -> options.size > 1 && field !in values }.keys.toMutableSet()
+    if (utility == Utility.TGSPDCL || thermal) {
+        readTelangana(lines, values, uncertain)
+        checkMultiplier(values)
+    }
+    if (BillField.MULTIPLIER in found && BillField.MULTIPLIER !in values) uncertain.add(BillField.MULTIPLIER)
+    return BillPage(values, utility, if (estimated) false else if (lines.any(ACTUAL::containsMatchIn)) true else null, uncertain)
 }
 
 private val LOAD = Regex("""(\d+(?:\.[\dOo]{1,2})?)KW""", RegexOption.IGNORE_CASE)

@@ -440,4 +440,19 @@
     <string name="preset_update">सहेजी गई जानकारी बदलें</string>
     <string name="meter_comparison">%1$s · आपकी रीडिंग %2$s यूनिट, बिल में %3$s यूनिट। अंतर एक दिन की औसत खपत के भीतर है। रीडिंग का समय अलग हो सकता है।</string>
     <string name="normal_screening">इस मीटर की एक लोड जाँच अपेक्षित सीमा में थी। इससे मीटर की सटीकता प्रमाणित नहीं होती।</string>
+    <string name="bill_expand">पूरा बिल देखने के लिए फ़ोटो पर टैप करें</string>
+    <string name="bill_fit">पूरा बिल देखें</string>
+    <string name="bill_gestures">दो उँगलियों से ज़ूम करें। बिल देखने के लिए खींचें।</string>
+    <string name="bill_uncertain">मान जाँचें</string>
+    <string name="bill_extracted">फ़ोटो से</string>
+    <string name="bill_edited">दर्ज किया</string>
+    <string name="bill_hide_charges">शुल्क विवरण छिपाएँ</string>
+    <string name="bill_show_charges">शुल्क और समायोजन देखें</string>
+    <string name="bill_review_charges">%1$d राशियाँ दर्ज हैं। कुल की पुष्टि से पहले उन्हें जाँचें।</string>
+    <string name="tg_checks">TGSPDCL · रीडिंग और शुल्क का जोड़ जाँचें। तेलंगाना की दरें उपलब्ध नहीं हैं।</string>
+    <string name="tg_category">बिल पर छपी श्रेणी</string>
+    <string name="tg_true_up">पीपी ट्रू-अप (₹)</string>
+    <string name="skip_charge_sum">शुल्क के जोड़ की जाँच छोड़ें</string>
+    <string name="sum_enabled">शुल्क के जोड़ की जाँच चालू है</string>
+    <string name="sum_skipped">शुल्क के जोड़ की जाँच छोड़ दी है</string>
 </resources>
