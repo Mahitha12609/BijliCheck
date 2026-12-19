@@ -72,6 +72,17 @@ class CaptureStore(private val pending: File, private val saved: File) {
         }
     }
 
+    /** Removes every pending and kept capture, test and record. Returns how many files went. */
+    fun wipe(): Int {
+        var removed = 0
+        for (folder in listOf(pending, saved)) {
+            for (file in folder.listFiles().orEmpty()) {
+                if (file.exists()) removed += if (file.deleteRecursively()) 1 else 0
+            }
+        }
+        return removed
+    }
+
     /** The meter the user photographed last, if they confirmed its pulse rate. */
     fun lastMeter(): SavedMeter? = meterRecords().sortedByDescending { it.name }.firstNotNullOfOrNull { file ->
         try {

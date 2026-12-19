@@ -9,7 +9,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 
 /** Lines of a bill that the checks need. The name, address and consumer number are never taken from the page. */
-enum class BillField { METER, FROM, TO, OPENING, CLOSING, MULTIPLIER, UNITS, LOAD,
+enum class BillField { METER, FROM, TO, DUE, OPENING, CLOSING, MULTIPLIER, UNITS, LOAD,
     FIXED, CUSTOMER, ENERGY, WHEELING, FUEL, TAXES, OTHER, ARREARS, CREDITS, ROUNDING, PAYABLE, CATEGORY, PP_TRUE_UP, RECORDED_MD, TRUEUP_FY }
 
 enum class Utility {
@@ -39,6 +39,7 @@ private val LABELS = mapOf(
     BillField.METER to pattern("""\bmeter\s*(?:serial\s*)?(?:no|number)\b|\bM\s?No\b|\bnew\s+m[ti]r\s+no\b"""),
     BillField.FROM to pattern("""\b(?:previous|prev|last)\.?\s+(?:meter\s+)?(?:reading|rdg)\s+date\b"""),
     BillField.TO to pattern("""\b(?:current|present|curr)\.?\s+(?:meter\s+)?(?:reading|rdg)\s+date\b"""),
+    BillField.DUE to pattern("""\b(?:due|last)\s+date\b|\bdue\s+by\b|\bpay(?:able)?\s+by\b"""),
     BillField.OPENING to pattern("""\b(?:previous|prev|last)\.?\s+$READING"""),
     BillField.CLOSING to pattern("""\b(?:current|present|curr)\.?\s+$READING"""),
     BillField.MULTIPLIER to pattern("""\b(?:multiplying|multiplication)\s+factor\b|\bMF\b"""),
@@ -83,7 +84,7 @@ private val ACTUAL = pattern("""\b(?:reading|meter|bill)\s+(?:status|type|basis|
 private val NUMBER = Regex("""(?:₹|Rs\.?)?([+-]?(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.\d{1,4})?)(?:/-)?""", RegexOption.IGNORE_CASE)
 private val MONEY = setOf(BillField.CUSTOMER, BillField.CREDITS, BillField.FIXED, BillField.ENERGY, BillField.WHEELING, BillField.FUEL, BillField.TAXES,
     BillField.ARREARS, BillField.ROUNDING, BillField.PAYABLE)
-private val DATES = setOf(BillField.FROM, BillField.TO)
+private val DATES = setOf(BillField.FROM, BillField.TO, BillField.DUE)
 
 private class Label(val field: BillField?, val first: Int, val last: Int, val box: Box)
 
@@ -94,7 +95,8 @@ fun readBillPage(page: PageText): BillPage {
         val labels = labels(row)
         labels.forEachIndexed { i, label ->
             if (label.field == null) return@forEachIndexed
-            val beside = row.subList(label.last + 1, labels.getOrNull(i + 1)?.first ?: row.size)
+            val nextFirst = labels.getOrNull(i + 1)?.first ?: row.size
+            val beside = if (nextFirst <= label.last) emptyList() else row.subList(label.last + 1, nextFirst)
             val value = value(label.field, beside) ?: if (beside.any { NUMBER.matches(it.text) }) null else {
                 // In a table, the value is under its heading.
                 rows.drop(index + 1).takeWhile { it.first().box.top - label.box.bottom < label.box.height * 5 }
@@ -230,9 +232,13 @@ private fun labels(row: List<Word>): List<Label> {
         val last = starts.indexOfLast { it <= match.range.last }
         return Label(field, first, last, Box(row[first].box.left, row[first].box.top, row[last].box.right, row[first].box.bottom))
     }
-    return (LABELS.flatMap { (field, name) ->
+    val real = LABELS.flatMap { (field, name) ->
         name.findAll(line).filterNot { field == BillField.PAYABLE && LATE.containsMatchIn(line) }.map { label(field, it) }
-    } + OTHER_LABELS.findAll(line).map { label(null, it) }).sortedBy { it.first }
+    }
+    // A stop only ends the value before it, and gives way to a real label on the same words.
+    val stops = OTHER_LABELS.findAll(line).map { label(null, it) }
+        .filterNot { stop -> real.any { it.first <= stop.first && stop.first <= it.last } }
+    return (real + stops).sortedBy { it.first }
 }
 
 private fun value(field: BillField, words: List<Word>): String? {

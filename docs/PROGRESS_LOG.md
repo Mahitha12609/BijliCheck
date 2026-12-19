@@ -61,3 +61,21 @@
 - Tests: 138 app (9 Telangana incl. misread fixture) + 5 billing pass; assembleDebug SUCCESS;
   APK copied to submission/BijliCheck-test.apk.
 - Open: sample demo, device testing, release signing.
+
+## 2026-12-20 (STEP 1–3)
+- Home redesign: title/subtitle, three cards (bill correct / meter fast / bill high), small
+  rows (save reading, records, sample), gear icon → Settings with EN/HI/SYSTEM language
+  (per-app locale, activity recreate). Guided bill flow: "Is this right?" key-lines screen,
+  "Now photograph your meter" (Skip), result with plain-words verdict, cost breakdown,
+  collapsed "How we checked", one primary button (Done | Make complaint | Test my meter).
+  Investigation: short step titles + progress dots; prior-bill step auto-skipped when the
+  bill prints a previous reading. Copy rules applied (≤12-word sentences, no jargon).
+- Creep test: "Everything switched off" on the meter-test screen, 2-minute film, quiet →
+  "meter is quiet — good" (power ceiling shown); blinking → retest, then save as complaint
+  evidence with time/place; unclear → retest. maxSeconds threaded through Viewfinder.
+- Settings wipe: delete-all-data with two-tap confirm, wipes pending + saved captures and
+  records; CaptureTest covers wipe + storage reuse. Fixed a DUE/OTHER label overlap that
+  crashed readBillPage on "Due Date" rows.
+- Tests: 139 app + 5 billing pass; assembleDebug SUCCESS.
+- Open: STEP 4–7 (replacement audit, prepaid guard, voice, complaint copilot), release
+  signing, sample demo, device testing.

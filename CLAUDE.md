@@ -43,6 +43,9 @@
 | OCR misread guard ("Please check N values" confirm) | ✅ Done |
 | Utility auto-detect + GPS preselect | ✅ Done |
 | Arrears/rounding label rules + previous-reading derivation | ✅ Done |
+| Home redesign + guided bill result + EN/HI language setting | ✅ Done |
+| Creep test (everything-off film, 2 min) | ✅ Done |
+| Settings delete-all-data | ✅ Done |
 | Sample demo | PENDING |
 | Device testing | PENDING |
 | Release APK | PENDING |

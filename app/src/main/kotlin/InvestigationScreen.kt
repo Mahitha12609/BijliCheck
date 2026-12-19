@@ -14,9 +14,11 @@ import bijlicheck.vision.truth.Off
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -64,6 +66,27 @@ import java.math.RoundingMode
 import java.time.Instant
 
 private enum class InvStep { CURRENT_BILL, PRIOR_BILL, READINGS, CHANGES, DIAGNOSIS, ACTION }
+
+/** Short step title with progress dots, in place of "Step n of 6". */
+@Composable
+private fun StepTitle(step: InvStep) {
+    val id = when (step) {
+        InvStep.CURRENT_BILL -> R.string.inv_step_current
+        InvStep.PRIOR_BILL -> R.string.inv_step_prior
+        InvStep.READINGS -> R.string.inv_step_readings
+        InvStep.CHANGES -> R.string.inv_step_changes
+        InvStep.DIAGNOSIS -> R.string.inv_step_diagnosis
+        InvStep.ACTION -> R.string.inv_step_action
+    }
+    Column {
+        BasicText(stringResource(id), style = Look.Title)
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+            repeat(InvStep.entries.size) { each ->
+                Box(Modifier.size(8.dp).background(if (each <= step.ordinal) Look.Ink else Look.Rule))
+            }
+        }
+    }
+}
 
 @Composable
 fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit, say: (Int) -> Unit) {
@@ -174,7 +197,10 @@ fun InvestigationEntry(store: CaptureStore, sample: Boolean, onClose: () -> Unit
             Modifier.fillMaxWidth().background(Look.Lcd).padding(12.dp), Look.Label)
         val capture: (() -> Unit)? = if (sample) null else ({ capturing = true })
         if (current == null || step == InvStep.CURRENT_BILL) {
-            CurrentBillStep(data, current, { chooseCurrent(it?.id) }, { step = InvStep.PRIOR_BILL }, ::back, capture)
+            // With no earlier bill saved, the bill's own previous reading stands in, so that step is skipped.
+            val noSavedPrior = data.bills.none { current?.accepts(it) == true }
+            val skipPrior = noSavedPrior && current?.entry?.text?.get(BillField.OPENING)?.isNotBlank() == true
+            CurrentBillStep(data, current, { chooseCurrent(it?.id) }, { step = if (skipPrior) InvStep.READINGS else InvStep.PRIOR_BILL }, ::back, capture)
             return@Column
         }
         when (step) {
@@ -264,7 +290,8 @@ private fun CaptureEvidence(
         }
     }
     if (meter) PhotoReview(photo, ::keep, ::retake)
-    else BillReview(photo, { ownReadings(store.records.readings()) }, { keep(it, null) }, ::retake)
+    else BillReview(photo, { ownReadings(store.records.readings()) }, store, { keep(it, null) }, ::retake,
+        { /* saving has already advanced the case */ }, { /* the meter test lives on the home tabs */ }, say)
 }
 
 // ── Step 1: Current Bill ──
@@ -281,7 +308,7 @@ private fun CurrentBillStep(
             Actions(stringResource(R.string.inv_continue), current != null, onBack, stringResource(R.string.back), onNext)
         }
     ) {
-        BasicText(stringResource(R.string.inv_step_current), style = Look.Title)
+        StepTitle(InvStep.CURRENT_BILL)
         if (capture != null) BlockButton(stringResource(R.string.import_bill), capture, Modifier.fillMaxWidth())
         BasicText(stringResource(R.string.inv_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
@@ -355,7 +382,7 @@ private fun PriorBillStep(
     Page(bottom = {
         Actions(stringResource(R.string.inv_continue), prior == null || confirmed, onBack, stringResource(R.string.back), onNext)
     }) {
-        BasicText(stringResource(R.string.inv_step_prior), style = Look.Title)
+        StepTitle(InvStep.PRIOR_BILL)
         BasicText(stringResource(R.string.inv_prior_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
 
@@ -415,7 +442,7 @@ private fun ReadingStep(
     Page(bottom = {
         Actions(stringResource(R.string.inv_continue), true, onBack, stringResource(R.string.back), onNext)
     }) {
-        BasicText(stringResource(R.string.inv_step_readings), style = Look.Title)
+        StepTitle(InvStep.READINGS)
         BasicText(stringResource(R.string.inv_readings_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
 
@@ -489,7 +516,7 @@ private fun ChangesStep(
     Page(bottom = {
         Actions(stringResource(R.string.inv_see_diagnosis), !answers.estimating || !answers.hasNumbers || answers.change(duration) != null, onBack, stringResource(R.string.back), onNext)
     }) {
-        BasicText(stringResource(R.string.inv_step_changes), style = Look.Title)
+        StepTitle(InvStep.CHANGES)
         BasicText(stringResource(R.string.inv_changes_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
 
@@ -598,7 +625,7 @@ private fun DiagnosisStep(
             return@Page
         }
 
-        BasicText(stringResource(R.string.inv_step_diagnosis), style = Look.Title)
+        StepTitle(InvStep.DIAGNOSIS)
         BasicText(stringResource(R.string.inv_diagnosis_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
 
@@ -672,7 +699,7 @@ private fun ActionStep(
     Page(bottom = {
         Actions(stringResource(R.string.home_return), true, onBack, stringResource(R.string.back), onRestart)
     }) {
-        BasicText(stringResource(R.string.inv_step_action), style = Look.Title)
+        StepTitle(InvStep.ACTION)
         BasicText(stringResource(R.string.inv_action_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
 

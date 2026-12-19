@@ -1,5 +1,7 @@
 package bijlicheck.vision.camera
 
+import android.app.Activity
+import android.content.Context
 import android.util.Range
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -66,6 +68,7 @@ import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
 import bijlicheck.app.R
 import bijlicheck.app.Rule
+import bijlicheck.app.SETTINGS_NAME
 import bijlicheck.app.TextButton
 import bijlicheck.vision.records.ownReadings
 import java.io.File
@@ -88,6 +91,7 @@ fun CameraScreen() {
     var investigating by rememberSaveable { mutableStateOf(false) }
     var sample by rememberSaveable { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf<Shot?>(null) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
     fun home() {
@@ -98,11 +102,13 @@ fun CameraScreen() {
     BackHandler(mode != Mode.INVESTIGATE && reviewing == null) { home() }
     val shot = reviewing
     val capture = mode
-    if (capture == null) {
+    if (settings) {
+        SettingsPage(store, ::say) { settings = false }
+    } else if (capture == null) {
         Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
     } else if (capture == Mode.INVESTIGATE) {
         if (investigating) InvestigationEntry(store, sample, ::home, ::say)
-        else Home({ sample = it; investigating = true }, { mode = it })
+        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true })
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (shot == null) {
@@ -129,7 +135,8 @@ fun CameraScreen() {
             reviewing = null
         }
         if (mode == Mode.BILL) {
-            BillReview(shot, { ownReadings(store.records.readings()) }, { keep(it, null) }, ::retake)
+            BillReview(shot, { ownReadings(store.records.readings()) }, store, { keep(it, null) }, ::retake, ::home,
+                { mode = Mode.LED; reviewing = null }, ::say)
         } else {
             PhotoReview(shot, ::keep, ::retake)
         }
@@ -147,11 +154,12 @@ internal fun Viewfinder(
     heading: @Composable (Boolean) -> Unit,
     store: CaptureStore,
     onCaptured: (Shot) -> Unit,
-    onError: (Int) -> Unit
+    onError: (Int) -> Unit,
+    maxSeconds: Long = LED_SECONDS
 ) {
     val gallery = rememberGallery(mode, store, onCaptured, onError)
     CameraPermission({ heading(!gallery.busy) }, { GalleryButton(mode, gallery) }) {
-        LiveCamera(mode, hint, heading, gallery, store, { onCaptured(Shot(it.path, at = Instant.now())) }, onError)
+        LiveCamera(mode, hint, heading, gallery, store, { onCaptured(Shot(it.path, at = Instant.now())) }, onError, maxSeconds)
     }
 }
 
@@ -175,7 +183,8 @@ private fun LiveCamera(
     gallery: Gallery,
     store: CaptureStore,
     onCaptured: (File) -> Unit,
-    onError: (Int) -> Unit
+    onError: (Int) -> Unit,
+    maxSeconds: Long
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -253,7 +262,7 @@ private fun LiveCamera(
     fun record() {
         val file = store.newFile(Mode.LED)
         val options = FileOutputOptions.Builder(file)
-            .setDurationLimitMillis(TimeUnit.SECONDS.toMillis(LED_SECONDS)).build()
+            .setDurationLimitMillis(TimeUnit.SECONDS.toMillis(maxSeconds)).build()
         seconds = 0
         recording = controller.startRecording(options, AudioConfig.AUDIO_DISABLED, executor) { event ->
             seconds = TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos)
@@ -274,7 +283,7 @@ private fun LiveCamera(
         return
     }
     ViewfinderFrame(
-        mode, hint, heading,
+        mode, hint, heading, maxSeconds,
         busy = takingPhoto || !ready || gallery.busy,
         recordedSeconds = if (recording != null) seconds else null,
         torchOn = if (hasTorch) torch == TorchState.ON else null,
@@ -307,6 +316,7 @@ internal fun ViewfinderFrame(
     mode: Mode,
     @StringRes hint: Int,
     heading: @Composable (Boolean) -> Unit,
+    maxSeconds: Long,
     busy: Boolean,
     recordedSeconds: Long?,
     torchOn: Boolean?,
@@ -329,7 +339,7 @@ internal fun ViewfinderFrame(
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 if (recordedSeconds != null) {
                     BasicText(
-                        stringResource(R.string.recorded, recordedSeconds, LED_SECONDS),
+                        stringResource(R.string.recorded, recordedSeconds, maxSeconds),
                         style = Look.Digits.copy(color = Look.Lamp, fontSize = 24.sp)
                     )
                 } else if (torchOn != null) {
@@ -394,20 +404,93 @@ private fun Modifier.cornerMarks() = drawBehind {
 
 
 @Composable
-private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit) {
+private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: () -> Unit) {
     Page(bottom = {}) {
-        BasicText(stringResource(R.string.app_name), style = Look.Label)
-        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).background(Look.Lcd).padding(18.dp)) {
-            BasicText(stringResource(R.string.inv_title), style = Look.Title)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            BasicText(stringResource(R.string.app_name), style = Look.Title)
+            Box(
+                Modifier.size(48.dp).clickable(role = Role.Button, onClick = openSettings),
+                Alignment.Center
+            ) { BasicText("⚙", style = Look.Label) }
         }
-        BasicText(stringResource(R.string.inv_note), Modifier.padding(bottom = 16.dp), Look.Body)
-        BlockButton(stringResource(R.string.start_case), { start(false) }, Modifier.fillMaxWidth())
-        TextButton(stringResource(R.string.try_sample), { start(true) }, Modifier.fillMaxWidth())
+        BasicText(stringResource(R.string.home_subtitle), Modifier.padding(bottom = 14.dp), Look.Body)
+        Card(stringResource(R.string.home_bill_card), stringResource(R.string.home_bill)) { tool(Mode.BILL) }
+        Card(stringResource(R.string.home_meter_card), stringResource(R.string.home_led)) { tool(Mode.LED) }
+        Card(stringResource(R.string.home_why_card), stringResource(R.string.inv_note)) { start(false) }
         Rule()
-        LinkRow(stringResource(R.string.mode_photo), stringResource(R.string.home_photo)) { tool(Mode.PHOTO) }
-        LinkRow(stringResource(R.string.mode_led), stringResource(R.string.home_led)) { tool(Mode.LED) }
-        LinkRow(stringResource(R.string.mode_bill), stringResource(R.string.home_bill)) { tool(Mode.BILL) }
-        LinkRow(stringResource(R.string.mode_records), stringResource(R.string.home_records)) { tool(null) }
+        SmallRow(stringResource(R.string.home_save_reading)) { tool(Mode.PHOTO) }
+        SmallRow(stringResource(R.string.home_my_records)) { tool(null) }
+        SmallRow(stringResource(R.string.try_sample)) { start(true) }
         Hint(stringResource(R.string.home_private))
+    }
+}
+
+/** One of the three big cards on the home page. */
+@Composable
+private fun Card(title: String, note: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).background(Look.Lcd)
+            .clickable(role = Role.Button, onClick = onClick).padding(18.dp)
+    ) {
+        Column {
+            BasicText(title, style = Look.Label)
+            BasicText(note, Modifier.padding(top = 4.dp), Look.Note)
+        }
+    }
+}
+
+/** One of the smaller links below the cards. */
+@Composable
+private fun SmallRow(text: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp)) {
+        BasicText(text, style = Look.Label)
+    }
+    Rule()
+}
+
+/** Language choice and a full data wipe; the chosen language applies when the activity restarts. */
+@Composable
+private fun SettingsPage(store: CaptureStore, say: (Int) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE) }
+    val current = remember { preferences.getString("language", null) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    BackHandler(onBack = onClose)
+    Page(bottom = {
+        TextButton(stringResource(R.string.back), onClose, Modifier.padding(horizontal = 20.dp))
+    }) {
+        BasicText(stringResource(R.string.settings_title), style = Look.Title)
+        BasicText(stringResource(R.string.home_private), Modifier.padding(top = 4.dp, bottom = 8.dp), Look.Note)
+        Rule()
+        Choice(
+            R.string.settings_language,
+            listOf(
+                null to stringResource(R.string.language_system),
+                "en" to stringResource(R.string.language_english),
+                "hi" to stringResource(R.string.language_hindi)
+            ),
+            current, false
+        ) { chosen ->
+            if (chosen != current) {
+                preferences.edit().putString("language", chosen).apply()
+                (context as? Activity)?.recreate()
+                onClose()
+            }
+        }
+        Hint(stringResource(R.string.language_note))
+        Rule()
+        TextButton(
+            stringResource(if (confirming) R.string.settings_wipe_confirm else R.string.settings_wipe),
+            {
+                if (confirming) {
+                    store.wipe()
+                    say(R.string.wiped)
+                    confirming = false
+                } else {
+                    confirming = true
+                }
+            }, Modifier.fillMaxWidth()
+        )
+        BasicText(stringResource(R.string.settings_wipe_note), Modifier.padding(top = 8.dp), Look.Note)
     }
 }

@@ -38,12 +38,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import bijlicheck.vision.records.MeterReading
+import bijlicheck.vision.records.SavedRecords
+import bijlicheck.vision.records.meterKey
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
 import bijlicheck.app.R
 import bijlicheck.app.Rule
@@ -74,21 +81,35 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Properties
 import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
-fun BillReview(shot: Shot, readings: () -> List<OwnReading>, onKeep: (Properties) -> Unit, onRetake: () -> Unit) {
+fun BillReview(
+    shot: Shot, readings: () -> List<OwnReading>, store: CaptureStore,
+    onKeep: (Properties) -> Unit, onRetake: () -> Unit, onDone: () -> Unit, onTest: () -> Unit, say: (Int) -> Unit
+) {
     val photo = File(shot.path)
     val context = LocalContext.current
     var page by remember(photo) { mutableStateOf<BillPage?>(null) }
     var entry by rememberSaveable { mutableStateOf<BillEntry?>(null) }
-    var checking by rememberSaveable { mutableStateOf(false) }
     var own by remember { mutableStateOf<List<OwnReading>?>(null) }
     var toCheck by remember(photo) { mutableStateOf<List<Suggestion>>(emptyList()) }
+    // After reading: confirm the key lines, then optionally photograph the meter, then see the verdict.
+    var confirmed by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var capturingMeter by rememberSaveable { mutableStateOf(false) }
+    var meterShot by rememberSaveable { mutableStateOf<Shot?>(null) }
+    var finished by rememberSaveable { mutableStateOf(false) }
+    var letter by rememberSaveable { mutableStateOf(false) }
+    fun reload() {
+        own = readings()
+    }
     LaunchedEffect(photo) {
-        own = withContext(Dispatchers.IO) { readings() }
+        reload()
         val read = try {
             withContext(Dispatchers.Default) { readBillPage(readBillText(photo)) }
         } catch (e: CancellationException) {
@@ -109,25 +130,165 @@ fun BillReview(shot: Shot, readings: () -> List<OwnReading>, onKeep: (Properties
             entry = entry?.takeIf { it.utility == null }?.let { it.copy(utility = utilityFromPlace(place)) }
         }
     }
-    BackHandler { if (checking) checking = false else onRetake() }
+    BackHandler {
+        when {
+            letter -> letter = false
+            meterShot != null -> { File(meterShot!!.path).delete(); meterShot = null }
+            capturingMeter -> capturingMeter = false
+            finished -> finished = false
+            editing -> editing = false
+            confirmed -> confirmed = false
+            else -> onRetake()
+        }
+    }
 
     val filled = entry
     val saved = own
+    val complaintAll = if (letter) {
+        remember(letter) {
+            Saved(recordsOf(store.records), store.records.bills(), store.records.tests(), store.records.letters())
+        }
+    } else null
+
+    // A meter photo the user chose inside this review.
+    if (meterShot != null) {
+        val meterPhoto = meterShot!!
+        fun retakeMeter() {
+            File(meterPhoto.path).delete()
+            meterShot = null
+        }
+        fun keepMeter(record: Properties, at: Instant?) {
+            try {
+                if (meterPhoto.gallery) record.setProperty("photo.from", "gallery")
+                store.keep(File(meterPhoto.path), record, at)
+                say(R.string.saved)
+                reload()
+                meterShot = null
+                finished = true
+            } catch (_: FileAlreadyExistsException) {
+                say(R.string.already_saved)
+            } catch (_: IOException) {
+                say(R.string.error_capture)
+            }
+        }
+        PhotoReview(meterPhoto, ::keepMeter, ::retakeMeter)
+        return
+    }
+    if (capturingMeter) {
+        Viewfinder(Mode.PHOTO, R.string.hint_photo,
+            { enabled -> if (enabled) TextButton(stringResource(R.string.back), { capturingMeter = false }) },
+            store, { meterShot = it }, say)
+        return
+    }
+    if (complaintAll != null) {
+        Letters(store.records, complaintAll, null, { }, say) { letter = false }
+        return
+    }
     // While a printed value one digit away from another still stands unconfirmed, no verdict is formed.
     if (filled != null && toCheck.isNotEmpty()) MisreadCheck(toCheck, {
         entry = filled.copy(text = filled.text + (it.field to it.correct))
         toCheck = toCheck - it
     }, { toCheck = toCheck - it })
-    else if (checking && filled != null && saved != null) {
-        val result = remember(filled, saved) { checkBill(filled, photo.name, saved) }
-        BillOutcome(result, { checking = false }) { onKeep(billRecord(page, filled, result)) }
-    } else {
+    else if (filled == null) {
         var expanded by rememberSaveable(photo.path) { mutableStateOf(false) }
-        BillForm(filled, { entry = it }, onRetake, { checking = true }, shot.gallery, page) {
+        BillForm(filled, { entry = it }, onRetake, { editing = true }, shot.gallery, page) {
             AsyncImage(photo, stringResource(R.string.bill_expand),
                 Modifier.fillMaxSize().clickable(role = Role.Button) { expanded = true }, contentScale = ContentScale.Fit)
         }
         if (expanded) FullBill(photo) { expanded = false }
+    } else if (editing) {
+        var expanded by rememberSaveable(photo.path) { mutableStateOf(false) }
+        BillForm(filled, { entry = it }, { editing = false }, {
+            if (entry?.ready == true) {
+                editing = false
+                confirmed = true
+            }
+        }, shot.gallery, page) {
+            AsyncImage(photo, stringResource(R.string.bill_expand),
+                Modifier.fillMaxSize().clickable(role = Role.Button) { expanded = true }, contentScale = ContentScale.Fit)
+        }
+        if (expanded) FullBill(photo) { expanded = false }
+    } else if (!confirmed) {
+        var expanded by rememberSaveable(photo.path) { mutableStateOf(false) }
+        BillIsRight(filled, page, { editing = true }, { confirmed = true }) {
+            AsyncImage(photo, stringResource(R.string.bill_expand),
+                Modifier.fillMaxSize().clickable(role = Role.Button) { expanded = true }, contentScale = ContentScale.Fit)
+        }
+        if (expanded) FullBill(photo) { expanded = false }
+    } else if (!finished) {
+        MeterStep({ capturingMeter = true }, { finished = true })
+    } else if (saved != null) {
+        val result = remember(saved) { checkBill(filled, photo.name, saved) }
+        BillOutcome(
+            result, filled, saved,
+            onDone = { onKeep(billRecord(page, filled, result)); onDone() },
+            onLetter = { onKeep(billRecord(page, filled, result)); letter = true },
+            onTest = { onKeep(billRecord(page, filled, result)); onTest() },
+            onEdit = { editing = true; finished = false },
+            onKeep = { onKeep(billRecord(page, filled, result)) }
+        )
+    }
+}
+
+private fun recordsOf(records: SavedRecords): List<MeterReading> = records.readings() + records.manualReadings()
+
+/** The key lines of the bill before anything is checked. Uncertain values are shown in red. */
+@Composable
+private fun BillIsRight(
+    entry: BillEntry, page: BillPage?, onFix: () -> Unit, onRight: () -> Unit, photo: @Composable () -> Unit
+) {
+    @Composable
+    fun line(@StringRes name: Int, value: String, uncertain: Boolean) {
+        BasicText(stringResource(name), Modifier.padding(top = 12.dp), Look.Body.copy(color = if (uncertain) Look.Lamp else Look.Ink))
+        Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onFix)) {
+            BasicText(value, Modifier.padding(vertical = 2.dp),
+                Look.Digits.copy(color = if (uncertain) Look.Lamp else Look.Ink))
+        }
+        Rule()
+    }
+    fun uncertain(field: BillField): Boolean =
+        entry.isWrong(field) || (entry.text[field].isNullOrBlank() && field in page?.uncertain.orEmpty())
+
+    val days = entry.days()
+    Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().imePadding()) {
+        Box(Modifier.fillMaxWidth().height(110.dp).background(Look.Ink)) { photo() }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
+            BasicText(stringResource(R.string.bill_isright_title), style = Look.Title)
+            BasicText(stringResource(R.string.bill_isright_note), Modifier.padding(top = 4.dp, bottom = 8.dp), Look.Body)
+            line(R.string.bill_summary_company, entry.utility?.name ?: "—", entry.utility == null)
+            line(R.string.bill_summary_units, entry.text[BillField.UNITS].orEmpty().ifBlank { "—" }, uncertain(BillField.UNITS))
+            val readings = listOfNotNull(
+                entry.text[BillField.OPENING], entry.text[BillField.CLOSING]
+            ).joinToString(" → ").ifBlank { "—" }
+            line(R.string.bill_summary_reading, readings,
+                uncertain(BillField.OPENING) || uncertain(BillField.CLOSING))
+            line(R.string.bill_summary_days,
+                days?.let { stringResource(R.string.bill_days_forum, it) } ?: "—",
+                entry.text[BillField.FROM].isNullOrBlank() || entry.text[BillField.TO].isNullOrBlank())
+            val payable = entry.text[BillField.PAYABLE]
+            line(R.string.bill_summary_total,
+                if (payable.isNullOrBlank()) "—" else "₹$payable", uncertain(BillField.PAYABLE))
+            line(R.string.bill_summary_due, entry.text[BillField.DUE].orEmpty().ifBlank { "—" }, uncertain(BillField.DUE))
+        }
+        Rule()
+        Actions(stringResource(R.string.bill_yes_right), true, onFix, stringResource(R.string.bill_all_details), onRight)
+    }
+}
+
+private fun BillEntry.days(): Long? {
+    val from = date(BillField.FROM) ?: return null
+    val to = date(BillField.TO) ?: return null
+    return ChronoUnit.DAYS.between(from, to).takeIf { it >= 0 }
+}
+
+/** Photograph the meter now, or skip. A photo sharpens the comparison with the bill. */
+@Composable
+private fun MeterStep(onCapture: () -> Unit, onSkip: () -> Unit) {
+    Page(bottom = {
+        Actions(stringResource(R.string.meter_photo_now), true, onSkip, stringResource(R.string.skip), onCapture)
+    }) {
+        BasicText(stringResource(R.string.meter_step_title), style = Look.Title)
+        BasicText(stringResource(R.string.meter_step_note), Modifier.padding(top = 4.dp, bottom = 12.dp), Look.Body)
     }
 }
 
@@ -216,7 +377,7 @@ internal fun BillForm(
 
 // Number pads on some phones have no dash or minus.
 private val TEXT_KEYBOARD = setOf(
-    BillField.FROM, BillField.TO, BillField.METER, BillField.CATEGORY, BillField.PP_TRUE_UP, BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS
+    BillField.FROM, BillField.TO, BillField.DUE, BillField.METER, BillField.CATEGORY, BillField.PP_TRUE_UP, BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS
 )
 
 private val CHARGE_FIELDS = setOf(BillField.CUSTOMER, BillField.WHEELING, BillField.FIXED,
@@ -305,7 +466,8 @@ private fun Details(entry: BillEntry, tried: Boolean, onChange: (BillEntry) -> U
     Fields(
         BillField.METER to R.string.meter_number, BillField.FROM to R.string.field_from, BillField.TO to R.string.field_to,
         BillField.OPENING to R.string.field_opening, BillField.CLOSING to R.string.field_closing,
-        BillField.MULTIPLIER to R.string.field_multiplier, BillField.UNITS to R.string.field_units
+        BillField.MULTIPLIER to R.string.field_multiplier, BillField.UNITS to R.string.field_units,
+        BillField.DUE to R.string.field_due
     )
 
     Fields(BillField.PAYABLE to R.string.field_payable)
@@ -374,42 +536,122 @@ internal fun <T> Choice(@StringRes name: Int, options: List<Pair<T, String>>, va
 }
 
 @Composable
-internal fun BillOutcome(result: BillResult, onChange: () -> Unit, onKeep: () -> Unit) {
+internal fun BillOutcome(
+    result: BillResult, entry: BillEntry, own: List<OwnReading>,
+    onDone: () -> Unit, onLetter: () -> Unit, onTest: () -> Unit, onEdit: () -> Unit, onKeep: () -> Unit
+) {
+    var workings by rememberSaveable { mutableStateOf(false) }
+    val askCount = result.ask.size
+    val wrong = result.wrong.isNotEmpty()
+    val right = result.right.isNotEmpty() && !wrong && result.ask.isEmpty()
+    val plain = plainBill(entry, right)
     Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
-            val title = when {
-                result.wrong.isNotEmpty() -> R.string.result_wrong
-                result.ask.isNotEmpty() -> R.string.result_ask
-                result.right.isNotEmpty() && result.unchecked.isNotEmpty() -> R.string.result_partial
-                result.right.isNotEmpty() -> R.string.result_right
-                else -> R.string.result_unchecked
-            }
             BasicText(
-                stringResource(title),
-                style = Look.Title.copy(color = if (result.wrong.isNotEmpty()) Look.Lamp else Look.Ink)
+                when {
+                    wrong -> stringResource(R.string.result_wrong)
+                    result.ask.isNotEmpty() -> pluralStringResource(R.plurals.result_ask, askCount, askCount)
+                    result.right.isNotEmpty() && result.unchecked.isNotEmpty() -> stringResource(R.string.result_partial)
+                    result.right.isNotEmpty() -> stringResource(R.string.result_right)
+                    else -> stringResource(R.string.result_unchecked)
+                },
+                style = Look.Title.copy(color = if (wrong) Look.Lamp else Look.Ink)
             )
-            BasicText(stringResource(R.string.result_counts, result.right.size, result.unchecked.size), style = Look.Label)
-            BasicText(stringResource(R.string.result_note), Modifier.padding(top = 4.dp), Look.Body)
-            for ((heading, lines) in listOf(
-                R.string.group_wrong to result.wrong, R.string.group_ask to result.ask,
-                R.string.group_right to result.right, R.string.group_unchecked to result.unchecked
-            )) {
-                if (lines.isEmpty()) continue
-                Heading(heading, if (heading == R.string.group_wrong) Look.Lamp else Look.Ink)
-                for (line in lines) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
-                        when (line) {
-                            is Line.Engine -> EngineLine(line.finding, lines === result.right, lines === result.unchecked)
-                            is Line.Own -> OwnLine(line)
+            BasicText(plain, Modifier.padding(top = 8.dp, bottom = 4.dp), Look.Label)
+            BasicText(meterLine(entry, own), Modifier.padding(bottom = 8.dp), Look.Body)
+            Rule()
+            TextButton(stringResource(if (workings) R.string.hide_workings else R.string.show_workings),
+                { workings = !workings }, Modifier.fillMaxWidth())
+            if (workings) {
+                BasicText(stringResource(R.string.result_note), Modifier.padding(top = 8.dp), Look.Body)
+                BasicText(stringResource(R.string.result_counts, result.right.size, result.unchecked.size), style = Look.Label)
+                for ((heading, lines) in listOf(
+                    R.string.group_wrong to result.wrong, R.string.group_ask to result.ask,
+                    R.string.group_right to result.right, R.string.group_unchecked to result.unchecked
+                )) {
+                    if (lines.isEmpty()) continue
+                    Heading(heading, if (heading == R.string.group_wrong) Look.Lamp else Look.Ink)
+                    for (line in lines) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+                            when (line) {
+                                is Line.Engine -> EngineLine(line.finding, lines === result.right, lines === result.unchecked)
+                                is Line.Own -> OwnLine(line)
+                            }
                         }
+                        Rule()
                     }
-                    Rule()
                 }
             }
+            Rule()
+            TextButton(stringResource(R.string.change_details), onEdit, Modifier.fillMaxWidth())
+            TextButton(stringResource(R.string.save_bill), onKeep, Modifier.fillMaxWidth())
+            TextButton(stringResource(R.string.result_test_meter), onTest, Modifier.fillMaxWidth())
         }
         Rule()
-        Actions(stringResource(R.string.save_bill), true, onChange, stringResource(R.string.change_details), onKeep)
+        if (wrong || result.ask.isNotEmpty()) BlockButton(stringResource(R.string.result_complaint), onLetter, Modifier.fillMaxWidth())
+        else BlockButton(stringResource(R.string.result_done), onDone, Modifier.fillMaxWidth())
     }
+}
+
+/** The bill in plain words: units, days, a day's use, and where the rupees go. */
+@Composable
+private fun plainBill(entry: BillEntry, right: Boolean): String {
+    val days = entry.days()
+    val units = entry.text[BillField.UNITS]?.toBigDecimalOrNull()
+    val perDay = if (days != null && days > 0 && units != null)
+        units.divide(days.toBigDecimal(), 1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() else null
+    val used = if (days != null && perDay != null && units != null)
+        stringResource(R.string.bill_words_used, units.toPlainString(), days.toString(), perDay) + " " else ""
+    val parts = listOf(
+        BillField.ENERGY to R.string.field_energy, BillField.FIXED to R.string.field_fixed,
+        BillField.CUSTOMER to R.string.field_customer, BillField.TAXES to R.string.field_taxes,
+        BillField.PP_TRUE_UP to R.string.tg_true_up, BillField.FUEL to R.string.field_fuel,
+        BillField.OTHER to R.string.field_other, BillField.ARREARS to R.string.field_arrears,
+        BillField.CREDITS to R.string.field_credits
+    ).mapNotNull { (field, label) ->
+        entry.text[field]?.toBigDecimalOrNull()?.takeIf { it.signum() != 0 }
+            ?.let { stringResource(label) + " " + it.stripTrailingZeros().toPlainString() }
+    }.joinToString(", ")
+    val payable = entry.text[BillField.PAYABLE]?.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: "—"
+    val paid = if (parts.isBlank()) stringResource(R.string.bill_words_pay_simple, payable)
+    else stringResource(R.string.bill_words_pay, payable, parts)
+    val tag = if (right) " " + stringResource(R.string.bill_words_keep) else ""
+    return used + paid + tag
+}
+
+/** Compares the newest own reading with what the bill points to today. */
+@Composable
+private fun meterLine(entry: BillEntry, own: List<OwnReading>): String {
+    val key = entry.text[BillField.METER]?.meterKey()
+    // Only readings from this meter count; with no meter number on the bill, the household's own readings stand in.
+    val matching = if (key == null) own else own.filter { it.serial.meterKey() == key }
+    val latest = matching.maxByOrNull { it.date }
+    if (latest == null) return stringResource(R.string.meter_none)
+    val closing = entry.number(BillField.CLOSING)
+    val units = entry.number(BillField.UNITS)
+    val days = entry.days()
+    val to = entry.date(BillField.TO)
+    val daily = when {
+        days == null || days == 0L -> null
+        units != null -> units.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP)
+        else -> null
+    }
+    val expected = when {
+        closing == null -> null
+        daily == null || to == null -> closing
+        else -> {
+            val since = ChronoUnit.DAYS.between(to, latest.date).coerceAtLeast(0)
+            closing + daily.multiply(since.toBigDecimal())
+        }
+    }
+    val shown = latest.kwh.stripTrailingZeros().toPlainString()
+    if (expected == null) return stringResource(R.string.meter_agree, shown)
+    val gap = latest.kwh - expected
+    val leeway = (daily ?: BigDecimal.ONE).max(BigDecimal.ONE)
+    return if (gap.abs() <= leeway) stringResource(R.string.meter_agree, shown)
+    else stringResource(R.string.meter_diff, shown,
+        expected.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(),
+        gap.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString())
 }
 
 @Composable

@@ -61,7 +61,7 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
-private enum class Step { START, FILM_OFF, CHECK_OFF, APPLIANCE, LABEL, FILM_LOAD, CHECK_LOAD, RESULT }
+private enum class Step { START, FILM_OFF, CHECK_OFF, APPLIANCE, LABEL, FILM_LOAD, CHECK_LOAD, RESULT, CREEP_FILM, CREEP_CHECK }
 
 /** Films the meter light with everything off, then with one known appliance, and compares the two. */
 @Composable
@@ -69,6 +69,7 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
     var step by rememberSaveable { mutableStateOf(Step.START) }
     var entry by rememberSaveable { mutableStateOf(TestEntry()) }
     var place by rememberSaveable { mutableStateOf<Place?>(null) }
+    var creep by rememberSaveable { mutableStateOf<Take?>(null) }
 
     LaunchedEffect(Unit) {
         val meter = withContext(Dispatchers.IO) { store.lastMeter() } ?: return@LaunchedEffect
@@ -92,13 +93,31 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
             say(R.string.error_capture)
         }
     }
+    fun saveCreep() {
+        val taken = creep ?: return
+        val saveEntry = TestEntry(entry.serial, entry.pulses, off = taken)
+        try {
+            store.keepTest(listOf(File(taken.video)), testRecord(saveEntry, place), testTime(saveEntry))
+            say(R.string.saved)
+            creep = null
+            place = null
+            step = Step.START
+        } catch (_: IOException) {
+            say(R.string.error_capture)
+        }
+    }
     fun back() {
         when (step) {
-            Step.START, Step.FILM_OFF -> step = Step.START
+            Step.START, Step.FILM_OFF, Step.CREEP_FILM -> step = Step.START
             Step.CHECK_OFF -> {
                 entry.off?.let { File(it.video).delete() }
                 entry = entry.copy(off = null)
                 step = Step.FILM_OFF
+            }
+            Step.CREEP_CHECK -> {
+                creep?.let { File(it.video).delete() }
+                creep = null
+                step = Step.CREEP_FILM
             }
             Step.APPLIANCE -> step = Step.CHECK_OFF
             Step.LABEL, Step.FILM_LOAD, Step.RESULT -> step = Step.APPLIANCE
@@ -108,7 +127,7 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
     BackHandler(step != Step.START, ::back)
 
     when (step) {
-        Step.START -> TestStart(entry, { entry = it }, tabs) { step = Step.FILM_OFF }
+        Step.START -> TestStart(entry, { entry = it }, tabs, { step = Step.FILM_OFF }, { step = Step.CREEP_FILM })
 
         Step.FILM_OFF -> Viewfinder(Mode.LED, R.string.hint_led, { StepName(R.string.step_off) }, store, {
             entry = entry.copy(off = Take(it.path, null, it.gallery, it.at))
@@ -165,7 +184,75 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
         }
 
         Step.RESULT -> TestOutcome(entry, place, { place = it }, ::back, ::save)
+
+        // Creep test: up to two minutes with everything off. Blinks mean the meter counts phantom power.
+        Step.CREEP_FILM -> Viewfinder(Mode.LED, R.string.creep_hint, { StepName(R.string.creep_title) }, store, {
+            creep = Take(it.path, null, it.gallery, it.at)
+            step = Step.CREEP_CHECK
+        }, say, maxSeconds = 120)
+
+        Step.CREEP_CHECK -> creep?.let { taken ->
+            VideoReview(File(taken.video), taken.gallery, taken.count, { creep = creep?.copy(count = it) }) { counting, video ->
+                CreepCheck(counting, taken, { creep = creep?.copy(day = it) }, ::back, ::saveCreep, {
+                    creep = null
+                    place = null
+                    step = Step.START
+                }, place, { place = it }, entry.impPerKwh, video)
+            }
+        }
     }
+}
+
+/** The result of the creep film: quiet is good, blinks are evidence, anything unclear means film again. */
+@Composable
+private fun CreepCheck(
+    counting: Counting,
+    take: Take,
+    onDay: (String) -> Unit,
+    onRetake: () -> Unit,
+    onSave: () -> Unit,
+    onDone: () -> Unit,
+    place: Place?,
+    onPlace: (Place) -> Unit,
+    impPerKwh: Int?,
+    video: @Composable () -> Unit
+) {
+    val off = if (counting.done) checkOff(counting.count) else null
+    val undated = take.undated
+    val quiet = off == Off.QUIET
+    val blinking = off == Off.BLINKING
+    val title = when (off) {
+        null -> R.string.counting_title
+        Off.UNREADABLE -> R.string.count_failed_title
+        Off.TOO_SHORT -> R.string.short_title
+        Off.SHAKY -> R.string.shaky_title
+        Off.QUIET -> R.string.creep_quiet_title
+        Off.BLINKING -> R.string.creep_blinking_title
+    }
+    val note = when (off) {
+        null -> stringResource(R.string.counting_note)
+        Off.UNREADABLE -> stringResource(R.string.count_failed_note)
+        Off.TOO_SHORT -> stringResource(R.string.off_short_note)
+        Off.SHAKY -> stringResource(R.string.shaky_note)
+        Off.QUIET -> stringResource(
+            R.string.creep_quiet_note, if (counting.count != null && impPerKwh != null) mostPower(counting.count, impPerKwh).roundToInt() else 0
+        )
+        Off.BLINKING -> stringResource(R.string.creep_blinking_note)
+    }
+    BlinkCheck(
+        counting, title, note, blinking, stringResource(if (quiet) R.string.creep_done else R.string.creep_retest),
+        // Quiet means done. Blinking means film again first, and only then save the evidence.
+        (quiet || blinking) && !undated && counting.done,
+        if (quiet) onDone else onRetake, onRetake, take.gallery,
+        extra = {
+            FilmDay(take, onDay)
+            if (blinking) {
+                PlaceLine(place, onPlace)
+                TextButton(stringResource(R.string.creep_save), onSave)
+            }
+        },
+        video = video
+    )
 }
 
 @Composable
@@ -220,7 +307,9 @@ private fun PulseRate(entry: TestEntry, tried: Boolean, onChange: (TestEntry) ->
 }
 
 @Composable
-internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @Composable () -> Unit, onStart: () -> Unit) {
+internal fun TestStart(
+    entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @Composable () -> Unit, onStart: () -> Unit, onCreep: () -> Unit
+) {
     var tried by rememberSaveable { mutableStateOf(false) }
     Page(
         top = { Tabs(tabs) },
@@ -235,6 +324,10 @@ internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @C
     ) {
         BasicText(stringResource(R.string.test_title), style = Look.Title)
         BasicText(stringResource(R.string.test_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
+        Rule()
+        // The quick creep test needs nothing but the light and the main switch.
+        BlockButton(stringResource(R.string.creep_option), onCreep, Modifier.fillMaxWidth())
+        BasicText(stringResource(R.string.creep_note), Modifier.padding(top = 10.dp, bottom = 4.dp), Look.Note)
         Rule()
         PulseRate(entry, tried, onChange)
         if (entry.serial != null) {

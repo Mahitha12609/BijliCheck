@@ -53,7 +53,7 @@ data class BillEntry(
     fun isWrong(field: BillField): Boolean {
         val typed = text[field].orEmpty()
         if (typed.isBlank() || field == BillField.METER || field == BillField.CATEGORY || field == BillField.TRUEUP_FY) return false
-        if (field == BillField.FROM || field == BillField.TO) {
+        if (field == BillField.FROM || field == BillField.TO || field == BillField.DUE) {
             val date = date(field) ?: return true
             return field == BillField.TO && date(BillField.FROM)?.let { it >= date } == true
         }
