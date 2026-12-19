@@ -218,8 +218,9 @@ class VisionOnPhoneTest {
         ).approve().html
         val loaded = CountDownLatch(1)
         var height = 0
+        lateinit var page: WebView // Held until the end, or Android may clean it up before it has loaded.
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            WebView(context).apply {
+            page = WebView(context).apply {
                 layout(0, 0, 1000, 1500)
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
@@ -231,6 +232,7 @@ class VisionOnPhoneTest {
             }
         }
         assertTrue(loaded.await(20, TimeUnit.SECONDS))
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { page.destroy() }
         Log.i("BijliCheck", "letter is $height high")
         assertTrue(height > 400)
     }
