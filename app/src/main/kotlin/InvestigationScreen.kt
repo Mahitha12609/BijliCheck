@@ -78,6 +78,7 @@ import bijlicheck.vision.records.indiaDate
 import bijlicheck.vision.records.investigate
 import bijlicheck.vision.records.meterKey
 import bijlicheck.vision.records.ownReadings
+import bijlicheck.vision.records.usageChanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,12 +119,11 @@ fun InvestigationEntry(
     var priorBill by rememberSaveable { mutableStateOf<SavedBill?>(null) }
     var readingIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var changes by rememberSaveable { mutableStateOf(ChangeAnswers()) }
-    var result by rememberSaveable { mutableStateOf<InvestigationResult?>(null) }
     var allSaved by remember { mutableStateOf<Saved?>(null) }
-    var computing by rememberSaveable { mutableStateOf(false) }
 
     val records = store.records
     val scope = rememberCoroutineScope()
+    val viewModel = remember { InvestigationViewModel() }
 
     LaunchedEffect(Unit) {
         allSaved = withContext(Dispatchers.IO) {
@@ -136,22 +136,12 @@ fun InvestigationEntry(
         val all = allSaved ?: return
         val readings = all.readings.filter { it.id in readingIds && !it.leftOut }
         val prior = priorBill?.let { listOf(it) } ?: emptyList()
-        val usageChanges = buildList {
-            if (changes.newAppliance == true && changes.applianceName.isNotBlank()) {
-                add(UsageChange(changes.applianceName.trim(), BigDecimal(1000), BigDecimal.ZERO, BigDecimal(2), 30))
-            }
-            if (changes.moreHours == true) {
-                add(UsageChange("General use", BigDecimal(500), BigDecimal(4), BigDecimal(6), 30))
-            }
-        }
-        computing = true
-        scope.launch(Dispatchers.Default) {
-            val computed = investigate(InvestigationInput(cur, prior, readings, all.tests, usageChanges))
-            withContext(Dispatchers.Main) {
-                result = computed
-                computing = false
-            }
-        }
+        val usageChanges = usageChanges(
+            if (changes.newAppliance == true) changes.applianceName.trim() else "",
+            changes.moreHours == true
+        )
+        val input = InvestigationInput(cur, prior, readings, all.tests, usageChanges)
+        viewModel.run(input)
     }
 
     fun back() {
@@ -159,7 +149,7 @@ fun InvestigationEntry(
             InvStep.CURRENT_BILL -> onClose()
             InvStep.PRIOR_BILL -> step = InvStep.CURRENT_BILL
             InvStep.READINGS -> step = InvStep.PRIOR_BILL
-            InvStep.CHANGES -> { step = InvStep.READINGS; result = null }
+            InvStep.CHANGES -> { step = InvStep.READINGS; viewModel.reset() }
             InvStep.DIAGNOSIS -> step = InvStep.CHANGES
             InvStep.ACTION -> step = InvStep.DIAGNOSIS
         }
@@ -181,16 +171,17 @@ fun InvestigationEntry(
         )
         InvStep.CHANGES -> ChangesStep(changes, { changes = it }, {
             step = InvStep.DIAGNOSIS
-            if (result == null && !computing) runInvestigation()
-            else if (computing) { /* result will update via state */ }
+            if (viewModel.result == null && !viewModel.loading) runInvestigation()
         }, ::back)
         InvStep.DIAGNOSIS -> DiagnosisStep(
-            result, computing, { step = InvStep.ACTION }, ::back, currentBill
+            viewModel.result, viewModel.loading, viewModel.error,
+            { runInvestigation() },
+            { step = InvStep.ACTION }, ::back, currentBill
         )
-        InvStep.ACTION -> ActionStep(result, currentBill, {
+        InvStep.ACTION -> ActionStep(viewModel.result, currentBill, {
             step = InvStep.CURRENT_BILL
             currentBill = null; priorBill = null; readingIds = emptySet()
-            changes = ChangeAnswers(); result = null
+            changes = ChangeAnswers(); viewModel.reset()
         }, ::back)
     }
 }
@@ -566,16 +557,28 @@ private fun ChangesStep(
 
 @Composable
 private fun DiagnosisStep(
-    result: InvestigationResult?, computing: Boolean, onNext: () -> Unit, onBack: () -> Unit,
+    result: InvestigationResult?, computing: Boolean, error: String?,
+    onRetry: () -> Unit, onNext: () -> Unit, onBack: () -> Unit,
     current: SavedBill?
 ) {
     Page(bottom = {
-        Actions(stringResource(R.string.inv_see_action), result != null && !computing,
-            onBack, stringResource(R.string.back), onNext)
+        Actions(
+            if (error != null) stringResource(R.string.inv_try_again)
+            else stringResource(R.string.inv_see_action),
+            (result != null && !computing) || error != null,
+            onBack, stringResource(R.string.back),
+            if (error != null) onRetry else onNext
+        )
     }) {
         if (computing) {
             BasicText(stringResource(R.string.inv_computing), style = Look.Title)
             BasicText(stringResource(R.string.inv_computing_note), Modifier.padding(top = 4.dp), Look.Body)
+            return@Page
+        }
+        if (error != null) {
+            BasicText(stringResource(R.string.inv_error_title), style = Look.Title.copy(color = Look.Lamp))
+            BasicText(error, Modifier.padding(top = 4.dp), Look.Body)
+            BasicText(stringResource(R.string.inv_error_tap_retry), Modifier.padding(top = 16.dp), Look.Note)
             return@Page
         }
         if (result == null) {

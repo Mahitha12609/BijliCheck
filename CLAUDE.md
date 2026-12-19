@@ -33,8 +33,8 @@
 | 3 critical defects fixed | ✅ |
 | Investigation engine + 6-step workflow + EN/HI UI | ✅ Done |
 | Backend tests | 111 pass |
-| UI tests | 93 pass |
-| Real engine-UI integration | PENDING (preview stub only) |
+| UI tests | 98 pass (93 + 5 integration) |
+| Real engine-UI integration | ✅ Wired (ViewModel + withBillCheck) |
 | TGSPDCL tariff | PENDING |
 | Sample demo | PENDING |
 | Device testing | PENDING |
