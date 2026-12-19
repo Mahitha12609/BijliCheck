@@ -74,7 +74,21 @@ private fun SavedBill.period(): BillPeriod? {
     return BillPeriod(id, from, to, days, units, units.divide(days.toBigDecimal(), 10, RoundingMode.HALF_UP), payable)
 }
 
-private class Investigation(private val input: InvestigationInput) {
+internal fun investigateLocalized(input: InvestigationInput, language: Language) = Investigation(input, language).run()
+
+private class Investigation(private val input: InvestigationInput, private val language: Language = Language.ENGLISH) {
+    private fun text(en: String, hi: String) = if (language == Language.HINDI) hi else en
+
+    private fun chargeName(field: BillField) = when (field) {
+        BillField.FIXED -> "स्थिर शुल्क"
+        BillField.CUSTOMER -> "उपभोक्ता शुल्क"
+        BillField.FUEL -> "ईंधन शुल्क"
+        BillField.WHEELING -> "वहन शुल्क"
+        BillField.CREDITS -> "समायोजन"
+        BillField.TAXES -> "कर"
+        else -> "अन्य शुल्क"
+    }
+
     private val bill = input.current.entry
     private val ids = listOf(input.current.id)
     private val findings = mutableListOf<InvestigationFinding>()
@@ -96,8 +110,8 @@ private class Investigation(private val input: InvestigationInput) {
 
     fun run(): InvestigationResult {
         if (current == null) {
-            missing("The bill lacks a valid period, units or payable amount.",
-                "Daily consumption cannot be calculated.", NextAction.COMPLETE_BILL)
+            missing(text("The bill lacks a valid period, units or payable amount.", "बिल की अवधि, यूनिट या देय राशि सही नहीं है।"),
+                text("Daily consumption cannot be calculated.", "रोज़ाना खपत नहीं निकाल सकते।"), NextAction.COMPLETE_BILL)
         } else {
             val prior = selectPrior(current)
             previous = prior?.period()
@@ -128,7 +142,7 @@ private class Investigation(private val input: InvestigationInput) {
     private fun selectPrior(now: BillPeriod): SavedBill? {
         val key = bill.meterKey
         if (key == null || bill.utility == null) {
-            missing("Meter number or utility is missing.", "Records cannot be safely linked.", NextAction.CONFIRM_METER)
+            missing(text("Meter number or utility is missing.", "मीटर नंबर या बिजली कंपनी की जानकारी नहीं है।"), text("Records cannot be safely linked.", "रिकॉर्ड को भरोसे से नहीं जोड़ सकते।"), NextAction.CONFIRM_METER)
             return null
         }
         val eligible = input.previous.filter {
@@ -138,9 +152,9 @@ private class Investigation(private val input: InvestigationInput) {
         val latest = eligible.maxOfOrNull { it.second.to }
         val match = eligible.singleOrNull { it.second.to == latest }
         if (match == null) {
-            missing(if (latest == null) "No earlier non-overlapping bill matches this meter and utility."
-                    else "Multiple bills end on $latest.",
-                "A change in daily use cannot be established.", NextAction.ADD_PREVIOUS_BILL)
+            missing(if (latest == null) text("No earlier non-overlapping bill matches this meter and utility.", "इस मीटर और कंपनी के लिए पहले की अलग अवधि का बिल नहीं मिला।")
+                    else text("Multiple bills end on $latest.", "एक से अधिक बिल $latest को खत्म होते हैं।"),
+                text("A change in daily use cannot be established.", "रोज़ की खपत में बदलाव तय नहीं कर सकते।"), NextAction.ADD_PREVIOUS_BILL)
         }
         return match?.first
     }
@@ -151,8 +165,8 @@ private class Investigation(private val input: InvestigationInput) {
                 it.kwh.signum() >= 0 && it.at.indiaDate() >= (previous?.from ?: now.from)
         }.sortedBy { it.at }
         if (!bill.ready) {
-            missing("Required bill details are incomplete or invalid.",
-                "Itemised checks and tariff verification are unavailable.", NextAction.COMPLETE_BILL)
+            missing(text("Required bill details are incomplete or invalid.", "बिल की ज़रूरी जानकारी अधूरी या गलत है।"),
+                text("Itemised checks and tariff verification are unavailable.", "हर मद और दर की जाँच नहीं कर सकते।"), NextAction.COMPLETE_BILL)
             return
         }
         compareMeterIntervals(readings, now)
@@ -160,15 +174,15 @@ private class Investigation(private val input: InvestigationInput) {
         val byDay = readings.groupBy { it.at.indiaDate() }
         val ambiguous = byDay.filterValues { samples -> samples.map { it.kwh.stripTrailingZeros() }.distinct().size > 1 }
         if (now.from in ambiguous || now.to in ambiguous) {
-            missing("Different readings share a billing boundary date.",
-                "Select the observation taken closest to the utility reading.", NextAction.VERIFY_READING)
+            missing(text("Different readings share a billing boundary date.", "बिल की शुरुआत या अंत की तारीख पर अलग-अलग रीडिंग हैं।"),
+                text("Select the observation taken closest to the utility reading.", "कंपनी की रीडिंग के समय के सबसे नज़दीक की रीडिंग चुनें।"), NextAction.VERIFY_READING)
         }
         val report = checkBill(bill, input.current.id + ".jpg",
             ownReadings(readings.filterNot { it.at.indiaDate() in ambiguous }))
         check = report
         if (bill.actualReading == false) {
-            add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE, "The bill uses an estimated reading.",
-                "Estimated units may differ from actual use.", NextAction.VERIFY_READING)
+            add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE, text("The bill uses an estimated reading.", "बिल में अनुमानित रीडिंग ली गई है।"),
+                text("Estimated units may differ from actual use.", "असली खपत अनुमान से अलग हो सकती है।"), NextAction.VERIFY_READING)
         }
         val independent = (report.wrong + report.ask + report.right).filterIsInstance<Line.Own>()
             .filter { it.reading != null }
@@ -176,20 +190,20 @@ private class Investigation(private val input: InvestigationInput) {
             val reading = line.reading ?: continue
             if (line in report.right) continue
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
-                "Bill: ${line.billed} on ${line.billedOn}. Meter: ${reading.kwh} on ${reading.date}.",
-                "Confirm the register, multiplier and reading time before disputing the bill.",
+                text("Bill: ${line.billed} on ${line.billedOn}. Meter: ${reading.kwh} on ${reading.date}.", "बिल में ${line.billedOn} को ${line.billed} और मीटर पर ${reading.date} को ${reading.kwh} यूनिट हैं।"),
+                text("Confirm the register, multiplier and reading time before disputing the bill.", "शिकायत से पहले रजिस्टर, गुणक और समय जाँचें।"),
                 NextAction.VERIFY_READING, ids + listOfNotNull(reading.photo?.removeSuffix(".jpg")))
         }
         if (independent.isEmpty() && bill.meterKey != null) {
-            missing("No independent reading verifies a billed boundary.",
-                "A current photo cannot reconstruct an earlier reading.", NextAction.VERIFY_READING)
+            missing(text("No independent reading verifies a billed boundary.", "शुरुआत या अंत की पुष्टि के लिए आपकी रीडिंग नहीं मिली।"),
+                text("A current photo cannot reconstruct an earlier reading.", "आज की फ़ोटो से पुरानी रीडिंग तय नहीं कर सकते।"), NextAction.VERIFY_READING)
         }
         val opening = bill.number(BillField.OPENING)
         val closing = bill.number(BillField.CLOSING)
         if (opening != null && closing != null && closing < opening) {
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
-                "Closing reading $closing is below opening $opening.",
-                "Check for rollover, a changed register or replacement before comparing.", NextAction.VERIFY_READING)
+                text("Closing reading $closing is below opening $opening.", "अंतिम रीडिंग $closing शुरुआती रीडिंग $opening से कम है।"),
+                text("Check for rollover, a changed register or replacement before comparing.", "देखें कि मीटर शून्य पर लौटा, रजिस्टर बदला या मीटर बदला गया था।"), NextAction.VERIFY_READING)
         }
         for (line in report.wrong.filterIsInstance<Line.Engine>()) {
             val finding = line.finding
@@ -198,17 +212,17 @@ private class Investigation(private val input: InvestigationInput) {
                 Check.CATEGORY, Check.CHARGE -> NextAction.CHECK_TARIFF
                 else -> NextAction.REVIEW_CHARGES
             }
-            val item = finding.title(Language.ENGLISH)
+            val item = finding.title(language)
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
-                "$item: ${finding.observed} printed, ${finding.expected} from the supplied details.",
-                "Recheck the entered values and coverage. A mismatch is not proof of overcharging.", action)
+                text("$item: ${finding.observed} printed, ${finding.expected} from the supplied details.", "$item में ${finding.observed} छपा है। दी गई जानकारी से ${finding.expected} आता है।"),
+                text("Recheck the entered values and coverage. A mismatch is not proof of overcharging.", "जानकारी और लागू नियम जाँचें। अंतर होने से ज़्यादा वसूली साबित नहीं होती।"), action)
         }
         val issues = report.unchecked.filterIsInstance<Line.Engine>().map { it.finding }
-            .filter { it.check == Check.TARIFF && it.issue != null }.map { it.title(Language.ENGLISH) }.distinct()
+            .filter { it.check == Check.TARIFF && it.issue != null }.map { it.title(language) }.distinct()
         if (issues.isNotEmpty() || now.to != now.from.plusMonths(1)) {
-            val reason = issues.joinToString(" ").ifEmpty { "This is not a single monthly cycle." }
+            val reason = issues.joinToString(" ").ifEmpty { text("This is not a single monthly cycle.", "यह ठीक एक महीने की अवधि नहीं है।") }
             missing("${bill.utility}: $reason",
-                "Do not treat provisional or unsupported amounts as errors.", NextAction.CHECK_TARIFF)
+                text("Do not treat provisional or unsupported amounts as errors.", "अपुष्ट रकम को गलती न मानें।"), NextAction.CHECK_TARIFF)
         }
     }
 
@@ -222,8 +236,8 @@ private class Investigation(private val input: InvestigationInput) {
         val sources = ids + listOf(old.id, start.id, middle.id, end.id)
         if (middle.kwh < start.kwh || end.kwh < middle.kwh) {
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
-                "Saved readings decrease across the periods: ${start.kwh}, ${middle.kwh}, ${end.kwh}.",
-                "Check whether the meter was replaced or a digit was misread.", NextAction.VERIFY_READING, sources)
+                text("Saved readings decrease across the periods: ${start.kwh}, ${middle.kwh}, ${end.kwh}.", "दर्ज रीडिंग घटी हैं। क्रम से ${start.kwh}, ${middle.kwh}, ${end.kwh} यूनिट।"),
+                text("Check whether the meter was replaced or a digit was misread.", "जाँचें कि मीटर बदला गया या कोई अंक गलत पढ़ा गया।"), NextAction.VERIFY_READING, sources)
             return
         }
         val before = middle.kwh - start.kwh
@@ -232,16 +246,16 @@ private class Investigation(private val input: InvestigationInput) {
         val billedRise = now.kWh * old.days.toBigDecimal() > old.kWh * now.days.toBigDecimal()
         if (measuredRise != billedRise) {
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
-                "Meter changes of $before in ${old.days} days and $after in ${now.days} days show a different daily trend from the bills.",
-                "Photo times may differ from utility readings. Confirm both multipliers and the register.",
+                text("Meter changes of $before in ${old.days} days and $after in ${now.days} days show a different daily trend from the bills.", "मीटर पर ${old.days} दिनों में $before और ${now.days} दिनों में $after यूनिट बढ़ीं। यह रोज़ाना बदलाव बिलों से अलग है।"),
+                text("Photo times may differ from utility readings. Confirm both multipliers and the register.", "फ़ोटो और कंपनी की रीडिंग का समय अलग हो सकता है। दोनों गुणक और रजिस्टर जाँचें।"),
                 NextAction.VERIFY_READING, sources)
         }
     }
 
     private fun charges(prior: SavedBill?) {
         bill.number(BillField.ARREARS)?.takeIf { it.signum() > 0 }?.let {
-            add(Cause.ARREARS, Confidence.OBSERVED, "The bill includes ₹${it.display()} in arrears.",
-                "The bill alone cannot establish whether these dues were already paid.", NextAction.CHECK_RECEIPT)
+            add(Cause.ARREARS, Confidence.OBSERVED, text("The bill includes ₹${it.display()} in arrears.", "बिल में ₹${it.display()} बकाया जुड़ा है।"),
+                text("The bill alone cannot establish whether these dues were already paid.", "सिर्फ़ बिल से पता नहीं चलता कि बकाया पहले चुकाया गया था या नहीं।"), NextAction.CHECK_RECEIPT)
         }
         for (field in listOf(BillField.FIXED, BillField.CUSTOMER, BillField.FUEL, BillField.WHEELING,
             BillField.OTHER, BillField.TAXES, BillField.CREDITS)) {
@@ -249,15 +263,15 @@ private class Investigation(private val input: InvestigationInput) {
             val before = prior?.entry?.number(field)
             if (before == null) {
                 if (field == BillField.OTHER && amount.signum() > 0) add(Cause.ADDITIONAL_CHARGES,
-                    Confidence.OBSERVED, "Other charges total ₹${amount.display()}.",
-                    "No comparable earlier amount is available.", NextAction.REVIEW_CHARGES)
+                    Confidence.OBSERVED, text("Other charges total ₹${amount.display()}.", "अन्य शुल्क कुल ₹${amount.display()} हैं।"),
+                    text("No comparable earlier amount is available.", "तुलना के लिए पिछली राशि नहीं है।"), NextAction.REVIEW_CHARGES)
                 continue
             }
             val raisesCost = if (field == BillField.CREDITS) amount < before else amount > before
             if (raisesCost) {
                 add(Cause.ADDITIONAL_CHARGES, Confidence.OBSERVED,
-                    "${field.name.lowercase().replaceFirstChar { it.uppercase() }} changed from ₹${before.display()} to ₹${amount.display()}.",
-                    "A changed line item may reflect units, billing days or eligibility.", NextAction.REVIEW_CHARGES,
+                    text("${field.name.lowercase().replaceFirstChar { it.uppercase() }} changed from ₹${before.display()} to ₹${amount.display()}.", "${chargeName(field)} ₹${before.display()} से बदलकर ₹${amount.display()} हुआ।"),
+                    text("A changed line item may reflect units, billing days or eligibility.", "बदलाव की वजह यूनिट, बिल के दिन या पात्रता हो सकती है।"), NextAction.REVIEW_CHARGES,
                     ids + prior.id)
             }
         }
@@ -272,17 +286,17 @@ private class Investigation(private val input: InvestigationInput) {
         durationEffect = extra
         paceEffect = pace
         val limitation = if (bill.actualReading == true && prior.entry.actualReading == true)
-            "Billed units do not identify which appliance used the power."
-        else "These are billed units. At least one reading is estimated or unconfirmed."
+            text("Billed units do not identify which appliance used the power.", "बिल की यूनिट से पता नहीं चलता कि किस उपकरण ने कितनी बिजली ली।")
+        else text("These are billed units. At least one reading is estimated or unconfirmed.", "ये बिल की यूनिट हैं। कम से कम एक रीडिंग अनुमानित या अपुष्ट है।")
         val faster = now.kWh * old.days.toBigDecimal() > old.kWh * now.days.toBigDecimal()
         if (faster) add(Cause.CONSUMPTION, Confidence.OBSERVED,
-            "Billed use rose from ${old.dailyKWh.display()} to ${now.dailyKWh.display()} kWh/day, about ${pace.display()} extra kWh over ${now.days} days.",
+            text("Billed use rose from ${old.dailyKWh.display()} to ${now.dailyKWh.display()} kWh/day, about ${pace.display()} extra kWh over ${now.days} days.", "रोज़ की खपत ${old.dailyKWh.display()} से ${now.dailyKWh.display()} यूनिट हुई। ${now.days} दिनों में करीब ${pace.display()} अतिरिक्त यूनिट।"),
             limitation, NextAction.COMPARE_DAILY_USE, sources)
         if (days > 0) add(Cause.LONGER_PERIOD, Confidence.OBSERVED,
-            "${now.days} days versus ${old.days}. At the earlier pace, $days extra days account for about ${extra.display()} kWh.",
-            "This assumes unchanged daily use.", NextAction.REVIEW_CHARGES, sources)
+            text("${now.days} days versus ${old.days}. At the earlier pace, $days extra days account for about ${extra.display()} kWh.", "पहले ${old.days} दिन थे, अब ${now.days} हैं। पुरानी रोज़ाना खपत पर $days अतिरिक्त दिनों में करीब ${extra.display()} यूनिट बनती हैं।"),
+            text("This assumes unchanged daily use.", "इस हिसाब में रोज़ की खपत समान मानी गई है।"), NextAction.REVIEW_CHARGES, sources)
         if (!faster && days <= 0) add(Cause.STABLE, Confidence.OBSERVED,
-            "Daily billed use did not rise (${old.dailyKWh.display()} → ${now.dailyKWh.display()} kWh/day).",
+            text("Daily billed use did not rise (${old.dailyKWh.display()} → ${now.dailyKWh.display()} kWh/day).", "बिल में रोज़ की खपत नहीं बढ़ी (${old.dailyKWh.display()} से ${now.dailyKWh.display()} यूनिट)।"),
             limitation, NextAction.MONITOR, sources)
 
         val earlier = prior.entry
@@ -290,29 +304,29 @@ private class Investigation(private val input: InvestigationInput) {
         val currentStart = bill.number(BillField.OPENING)
         if (old.to == now.from && previousEnd != null && currentStart != null && previousEnd.compareTo(currentStart) != 0) {
             add(Cause.BILL_DISCREPANCY, Confidence.POSSIBLE,
-                "The preceding bill closes at $previousEnd but this one opens at $currentStart on ${now.from}.",
-                "Check estimates, corrections and meter replacements before disputing the reading.",
+                text("The preceding bill closes at $previousEnd but this one opens at $currentStart on ${now.from}.", "पिछले बिल की अंतिम रीडिंग $previousEnd है। इस बिल में ${now.from} को पहली रीडिंग $currentStart है।"),
+                text("Check estimates, corrections and meter replacements before disputing the reading.", "शिकायत से पहले अनुमान, सुधार और मीटर बदलने की जानकारी जाँचें।"),
                 NextAction.VERIFY_READING, sources)
         }
         if (bill.supply != null && earlier.supply != null && bill.supply != earlier.supply) {
             add(Cause.TARIFF_CHANGE, Confidence.POSSIBLE,
-                "Supply category changed from ${earlier.supply} to ${bill.supply}.",
-                "Confirm the category and applicable order with the utility.", NextAction.CHECK_TARIFF, sources)
+                text("Supply category changed from ${earlier.supply} to ${bill.supply}.", "दोनों बिलों में बिजली कनेक्शन की श्रेणी अलग है।"),
+                text("Confirm the category and applicable order with the utility.", "कंपनी से श्रेणी और लागू आदेश की पुष्टि करें।"), NextAction.CHECK_TARIFF, sources)
         } else {
             val before = earlier.number(BillField.ENERGY)
             val after = bill.number(BillField.ENERGY)
             if (before != null && after != null && old.kWh.signum() > 0 && now.kWh.signum() > 0 &&
                 after * old.kWh > before * now.kWh) {
                 add(Cause.TARIFF_CHANGE, Confidence.POSSIBLE,
-                    "Printed energy charges rose from ₹${before.display()} for ${old.kWh} kWh to ₹${after.display()} for ${now.kWh} kWh at a higher average price.",
-                    "Slabs, subsidies and different periods can change the average without a tariff revision.",
+                    text("Printed energy charges rose from ₹${before.display()} for ${old.kWh} kWh to ₹${after.display()} for ${now.kWh} kWh at a higher average price.", "पहले ${old.kWh} यूनिट के ₹${before.display()} थे, अब ${now.kWh} यूनिट के ₹${after.display()} हैं। औसत दर बढ़ी है।"),
+                    text("Slabs, subsidies and different periods can change the average without a tariff revision.", "स्लैब, सब्सिडी या अवधि से भी औसत बदल सकता है।"),
                     NextAction.CHECK_TARIFF, sources)
             }
         }
         if (now.payable > old.payable && !faster && days <= 0) {
             add(Cause.ADDITIONAL_CHARGES, Confidence.POSSIBLE,
-                "Payable rose from ₹${old.payable.display()} to ₹${now.payable.display()} without higher daily use.",
-                "Compare charges, credits and rates before assigning the increase.", NextAction.REVIEW_CHARGES, sources)
+                text("Payable rose from ₹${old.payable.display()} to ₹${now.payable.display()} without higher daily use.", "रोज़ की खपत बढ़े बिना देय राशि ₹${old.payable.display()} से बढ़कर ₹${now.payable.display()} हुई।"),
+                text("Compare charges, credits and rates before assigning the increase.", "पहले शुल्क, छूट और दरों की तुलना करें।"), NextAction.REVIEW_CHARGES, sources)
         }
     }
 
@@ -322,15 +336,15 @@ private class Investigation(private val input: InvestigationInput) {
             val hours = BigDecimal.ZERO..24.toBigDecimal()
             if (name.isBlank() || watts.signum() <= 0 || before !in hours || after !in hours ||
                 days <= 0 || days > now.days) {
-                missing("An appliance change has invalid hours, days, name or wattage.",
-                    "No estimate was made for that change.", NextAction.COMPLETE_BILL)
+                missing(text("An appliance change has invalid hours, days, name or wattage.", "उपकरण का नाम, घंटे, दिन या वॉट सही नहीं हैं।"),
+                    text("No estimate was made for that change.", "इस बदलाव का अनुमान नहीं लगाया गया।"), NextAction.COMPLETE_BILL)
                 continue
             }
             if (before.compareTo(after) == 0) continue
             val delta = watts.movePointLeft(3) * (after - before) * days.toBigDecimal()
             add(Cause.HOUSEHOLD_CHANGE, Confidence.POSSIBLE,
-                "$name: $watts W, $before → $after hours/day for $days days, estimated change ${delta.display()} kWh.",
-                "Reported runtime at rated power may overstate actual draw. Do not add this to the measured change.",
+                text("$name: $watts W, $before → $after hours/day for $days days, estimated change ${delta.display()} kWh.", "$name, $watts वॉट। रोज़ $before से $after घंटे, $days दिनों में अनुमानित बदलाव ${delta.display()} यूनिट।"),
+                text("Reported runtime at rated power may overstate actual draw. Do not add this to the measured change.", "लेबल की क्षमता से निकला अनुमान ज़्यादा हो सकता है। इसे मापे हुए बदलाव में दोबारा न जोड़ें।"),
                 NextAction.COMPARE_DAILY_USE)
         }
     }
@@ -340,14 +354,14 @@ private class Investigation(private val input: InvestigationInput) {
             val sources = ids + test.id
             if (test.off != Off.QUIET && test.off != Off.BLINKING) {
                 add(Cause.INSUFFICIENT_EVIDENCE, Confidence.UNKNOWN,
-                    "The baseline on ${test.at.indiaDate()} was inconclusive.",
-                    "This test cannot establish a meter fault.", NextAction.REPEAT_TEST, sources)
+                    text("The baseline on ${test.at.indiaDate()} was inconclusive.", "${test.at.indiaDate()} की शुरुआती जाँच का नतीजा साफ़ नहीं है।"),
+                    text("This test cannot establish a meter fault.", "इससे मीटर में खराबी साबित नहीं होती।"), NextAction.REPEAT_TEST, sources)
             } else if (test.verdict in setOf(Verdict.HIGH, Verdict.SLIGHTLY_HIGH) ||
                 (test.off == Off.BLINKING && test.mainSwitch)) {
-                val observation = if (test.off == Off.BLINKING && test.mainSwitch) "activity with main switch reported off"
-                    else "above-range appliance load"
-                add(Cause.METER_SCREENING, Confidence.POSSIBLE, "Screening on ${test.at.indiaDate()}: $observation.",
-                    "Voltage, background loads and camera artefacts affect this screening. Only an official test can confirm a fault.",
+                val observation = if (test.off == Off.BLINKING && test.mainSwitch) text("activity with main switch reported off", "मुख्य स्विच बंद बताया गया, फिर भी बत्ती चमकी")
+                    else text("above-range appliance load", "उपकरण चलाने पर अनुमान से ज़्यादा लोड दिखा")
+                add(Cause.METER_SCREENING, Confidence.POSSIBLE, text("Screening on ${test.at.indiaDate()}: $observation.", "${test.at.indiaDate()} की जाँच में $observation।"),
+                    text("Voltage, background loads and camera artefacts affect this screening. Only an official test can confirm a fault.", "वोल्टेज, अन्य उपकरण और कैमरा नतीजा बदल सकते हैं। आधिकारिक जाँच से ही खराबी की पुष्टि होगी।"),
                     NextAction.REPEAT_TEST, sources)
             }
         }

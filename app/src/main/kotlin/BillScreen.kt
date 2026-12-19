@@ -262,6 +262,7 @@ internal fun BillOutcome(result: BillResult, onChange: () -> Unit, onKeep: () ->
             val title = when {
                 result.wrong.isNotEmpty() -> R.string.result_wrong
                 result.ask.isNotEmpty() -> R.string.result_ask
+                result.right.isNotEmpty() && result.unchecked.isNotEmpty() -> R.string.result_partial
                 result.right.isNotEmpty() -> R.string.result_right
                 else -> R.string.result_unchecked
             }

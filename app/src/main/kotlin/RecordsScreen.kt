@@ -65,7 +65,7 @@ data class Saved(
 private enum class Screen { LIST, USAGE, SAVINGS, LETTER }
 
 @Composable
-fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> Unit) {
+fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> Unit, onInvestigate: () -> Unit = {}) {
     var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
     var letter by rememberSaveable { mutableStateOf<String?>(null) }
     var changes by remember { mutableIntStateOf(0) }
@@ -89,7 +89,7 @@ fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> U
     val all = saved ?: return Page({}, { Tabs(tabs) }) {}
     val bill = all.bills.firstOrNull()?.entry
     when (screen) {
-        Screen.LIST -> RecordList(all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }) {
+        Screen.LIST -> RecordList(all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }, onInvestigate) {
             letter = it
             screen = Screen.LETTER
         }
@@ -111,12 +111,14 @@ internal fun Tabs(tabs: @Composable () -> Unit) {
 
 @Composable
 internal fun RecordList(
-    all: Saved, now: Instant, tabs: @Composable () -> Unit, onUsage: () -> Unit, onSavings: () -> Unit, onLetter: (String?) -> Unit
+    all: Saved, now: Instant, tabs: @Composable () -> Unit, onUsage: () -> Unit, onSavings: () -> Unit, onInvestigate: () -> Unit,
+    onLetter: (String?) -> Unit
 ) {
     Page({}, { Tabs(tabs) }) {
         BasicText(stringResource(R.string.records_title), style = Look.Title)
         BasicText(stringResource(R.string.records_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
+        LinkRow(stringResource(R.string.inv_records_link), stringResource(R.string.inv_records_desc), onInvestigate)
         LinkRow(stringResource(R.string.usage_title), stringResource(R.string.usage_about), onUsage)
         LinkRow(stringResource(R.string.savings_title), stringResource(R.string.savings_about), onSavings)
         LinkRow(stringResource(R.string.letter_title), stringResource(R.string.letter_about)) { onLetter(null) }

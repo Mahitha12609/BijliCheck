@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +65,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
 import bijlicheck.app.R
+import bijlicheck.app.Rule
 import bijlicheck.app.TextButton
 import bijlicheck.vision.records.ownReadings
 import java.io.File
@@ -82,14 +84,25 @@ fun CameraScreen() {
         CaptureStore(File(context.cacheDir, "pending"), File(context.filesDir, "evidence"))
     }
     // Null stands for the records, which need no camera.
-    var mode by rememberSaveable { mutableStateOf<Mode?>(Mode.PHOTO) }
+    var mode by rememberSaveable { mutableStateOf<Mode?>(Mode.INVESTIGATE) }
+    var investigating by rememberSaveable { mutableStateOf(false) }
+    var sample by rememberSaveable { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf<Shot?>(null) }
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
+    fun home() {
+        mode = Mode.INVESTIGATE
+        investigating = false
+        sample = false
+    }
+    BackHandler(mode != Mode.INVESTIGATE && reviewing == null) { home() }
     val shot = reviewing
     val capture = mode
     if (capture == null) {
-        Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say)
+        Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
+    } else if (capture == Mode.INVESTIGATE) {
+        if (investigating) InvestigationEntry(store, sample, ::home, ::say)
+        else Home({ sample = it; investigating = true }, { mode = it })
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (shot == null) {
@@ -193,15 +206,22 @@ private fun LiveCamera(
         )
     }
     LaunchedEffect(owner) {
-        val provider = ProcessCameraProvider.awaitInstance(context)
-        val info = camera.filter(provider.availableCameraInfos).firstOrNull()
-        available = info != null
-        if (info == null) return@LaunchedEffect
-        hasTorch = info.hasFlashUnit()
-        ledFrameRate(info.supportedFrameRateRanges.map { it.lower..it.upper })
-            ?.let { controller.videoCaptureTargetFrameRate = Range(it.first, it.last) }
-        controller.bindToLifecycle(owner)
-        ready = true
+        try {
+            val provider = ProcessCameraProvider.awaitInstance(context)
+            val info = camera.filter(provider.availableCameraInfos).firstOrNull()
+            available = info != null
+            if (info == null) return@LaunchedEffect
+            hasTorch = info.hasFlashUnit()
+            ledFrameRate(info.supportedFrameRateRanges.map { it.lower..it.upper })
+                ?.let { controller.videoCaptureTargetFrameRate = Range(it.first, it.last) }
+            controller.bindToLifecycle(owner)
+            ready = true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The camera may be disabled or already in use. Leave the picker available.
+            available = false
+        }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -333,6 +353,7 @@ internal fun ViewfinderFrame(
 internal fun ModeTabs(mode: Mode?, enabled: Boolean, onMode: (Mode?) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(22.dp)) {
         for ((each, name) in listOf(
+            Mode.INVESTIGATE to R.string.inv_mode_tab,
             Mode.PHOTO to R.string.mode_photo, Mode.LED to R.string.mode_led, Mode.BILL to R.string.mode_bill,
             null to R.string.mode_records
         )) Tab(stringResource(name), mode == each, enabled) { onMode(each) }
@@ -365,5 +386,25 @@ private fun Modifier.cornerMarks() = drawBehind {
             drawLine(color, corner, corner + Offset(inX, 0f), width.toPx(), StrokeCap.Square)
             drawLine(color, corner, corner + Offset(0f, inY), width.toPx(), StrokeCap.Square)
         }
+    }
+}
+
+
+@Composable
+private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit) {
+    Page(bottom = {}) {
+        BasicText(stringResource(R.string.app_name), style = Look.Label)
+        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).background(Look.Lcd).padding(18.dp)) {
+            BasicText(stringResource(R.string.inv_title), style = Look.Title)
+        }
+        BasicText(stringResource(R.string.inv_note), Modifier.padding(bottom = 16.dp), Look.Body)
+        BlockButton(stringResource(R.string.start_case), { start(false) }, Modifier.fillMaxWidth())
+        TextButton(stringResource(R.string.try_sample), { start(true) }, Modifier.fillMaxWidth())
+        Rule()
+        LinkRow(stringResource(R.string.mode_photo), stringResource(R.string.home_photo)) { tool(Mode.PHOTO) }
+        LinkRow(stringResource(R.string.mode_led), stringResource(R.string.home_led)) { tool(Mode.LED) }
+        LinkRow(stringResource(R.string.mode_bill), stringResource(R.string.home_bill)) { tool(Mode.BILL) }
+        LinkRow(stringResource(R.string.mode_records), stringResource(R.string.home_records)) { tool(null) }
+        Hint(stringResource(R.string.home_private))
     }
 }
