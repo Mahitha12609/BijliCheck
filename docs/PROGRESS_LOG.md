@@ -131,3 +131,13 @@
 - Q3: diagnosis ends with top-3 saving tips (EN/HI).
 - Tests: 164 app (16 classes, MeterVsBillTest 11) + 7 billing pass; assembleDebug SUCCESS.
 - Open: sample demo, device testing, release signing.
+
+## 2026-12-20 — STEP 8+9 final
+- README.md rewritten: 2-minute try (install → sample → "Is my bill correct?"),
+  three questions, features, honest limits, tariffs (TGSPDCL, UPPCL, MSEDCL, AP),
+  team Mahitha + Vainateya. FEATURE_AUDIT.md updated (creep 2-stage, meter-vs-bill,
+  reminder, request letter, home cards, Q3 tips).
+- Release APK built: 1.0-round2, 51,460,035 bytes, BUILD SUCCESSFUL (unsigned;
+  signing needs the keystore owner — earlier signed APK left untouched).
+- Tests: 164 app (16 classes) + 7 billing green. assembleDebug + assembleRelease pass.
+- Open: release signing (owner), sample demo, device testing.
