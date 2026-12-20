@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,20 +111,23 @@ fun CameraScreen() {
     if (settings) {
         SettingsPage(store, ::say) { settings = false }
     } else if (capture == null && openTab == "prepaid") {
-        PrepaidEntry(store, ::say) { open = null }
+        PrepaidEntry(store, ::say, ::home)
     } else if (capture == null && openTab == "replacement") {
-        ReplacementEntry(store, ::say) { open = null }
+        ReplacementEntry(store, ::say, ::home)
     } else if (capture == null && openTab != null) {
-        // Usage and savings open the records on their own tab.
+        // Usage and savings open the records on their own tab; the key starts each on the right tab.
         val initial = if (openTab == "usage") Screen.USAGE else Screen.SAVINGS
-        Records(store, { ModeTabs(null, true) { mode = it; open = null } }, ::say, initial = initial,
-            onInvestigate = { investigating = true; open = null })
+        key(initial) {
+            Records(store, { ModeTabs(null, true) { mode = it; open = null } }, ::say, initial = initial,
+                onInvestigate = { investigating = true; open = null })
+        }
     } else if (capture == null) {
         Records(store, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
     } else if (capture == Mode.INVESTIGATE) {
         if (asking) AskScreen(store.records) { asking = false }
         else if (investigating) InvestigationEntry(store, sample, ::home, ::say)
-        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true }, { asking = true }, { open = it })
+        // The items under More open screens that live at mode == null, so mode must go null with the tab name.
+        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true }, { asking = true }, { mode = null; open = it })
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (shot == null) {

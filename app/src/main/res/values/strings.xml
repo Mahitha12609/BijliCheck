@@ -679,7 +679,11 @@
     <string name="voice_listening">Listening…</string>
     <string name="voice_heard">I heard: %1$s</string>
     <string name="voice_hearing_wrong">I did not catch that. Tap and try again.</string>
-    <string name="voice_unavailable">Voice input is not available on this phone. You can still use the buttons.</string>
+    <string name="voice_unavailable">Voice input is not available on this phone — type your question below.</string>
+    <string name="voice_permission_denied">The microphone is off for this app, so you cannot ask by voice. Type your question below.</string>
+    <string name="voice_type_label">Or type your question</string>
+    <string name="voice_type_hint">Why is my bill high?</string>
+    <string name="voice_ask_button">Ask</string>
     <string name="voice_no_tts">This phone cannot speak the answer. The answer is shown on screen.</string>
     <string name="voice_no_match">I cannot answer that from your saved data. Try: why is my bill high, how many units, when is it due, is my meter OK?</string>
     <string name="voice_no_data">That needs saved data, and you have none yet. Save a bill or run a meter test first.</string>

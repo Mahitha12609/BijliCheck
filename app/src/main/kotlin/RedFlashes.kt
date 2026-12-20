@@ -61,10 +61,11 @@ internal fun countRed(red: Redness, times: LongArray, frameUs: Double): PulseCou
         abs(a.cell / red.columns - b.cell / red.columns) <= wander && abs(a.cell % red.columns - b.cell % red.columns) <= wander
     }
     val starts = flashes.map { it.time }
+    val pulses = estimatePulses(starts)
     return PulseCount(
-        starts.size, if (together && isSteady(starts, times, frameUs)) Timing.STEADY else Timing.UNSURE,
+        pulses, if (together && isSteady(starts, times, frameUs)) Timing.STEADY else Timing.UNSURE,
         (times.last() - times.first()) / 1e6,
-        if (starts.size > 1) (starts.last() - starts.first()) / 1e6 / (starts.size - 1) else null
+        if (pulses > 1) (starts.last() - starts.first()) / 1e6 / (pulses - 1) else null
     )
 }
 

@@ -141,3 +141,13 @@
   signing needs the keystore owner — earlier signed APK left untouched).
 - Tests: 164 app (16 classes) + 7 billing green. assembleDebug + assembleRelease pass.
 - Open: release signing (owner), sample demo, device testing.
+
+## 2026-12-20 — More-menu fixes, voice fallback, missed-pulse LED counting
+- More: the 5 dead items were gated on capture == null while Home runs under
+  INVESTIGATE; taps now set mode = null, Records keyed per tab so each opens right.
+- Voice: runtime RECORD_AUDIO (auto-start on grant, re-check on resume),
+  isRecognitionAvailable gate with message, typed-question fallback.
+- LED: estimatePulses restores missed pulses for gaps that are a near whole
+  multiple of the median interval (0.2 tolerance); shared by countStill/countRed.
+- Tests: 165 app (16 classes) + 7 billing green; assembleDebug SUCCESS; APK copied.
+- Open: release signing (owner), sample demo, device testing.

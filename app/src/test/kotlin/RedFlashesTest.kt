@@ -59,10 +59,11 @@ class RedFlashesTest {
     }
 
     @Test
-    fun doesNotVouchForAHiddenBlink() {
+    fun recoversAHiddenBlinkAndDoesNotVouchForIt() {
+        // One blink fell between frames: the 2× gap counts as two pulses, but the timing cannot be vouched for.
         val count = countPulses(film(every(2.25) - every(2.25)[10]))
         assertEquals(Timing.UNSURE, count.timing)
-        assertEquals(every(2.25).size - 1, count.pulses)
+        assertEquals(every(2.25).size, count.pulses)
     }
 
     /** Movement must never be mistaken for a meter that counts with the power off. */

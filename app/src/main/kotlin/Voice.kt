@@ -11,8 +11,13 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,12 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.BasicText
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import bijlicheck.app.BlockButton
 import bijlicheck.app.Look
 import bijlicheck.app.R
@@ -201,22 +208,26 @@ internal fun AskScreen(records: SavedRecords, onClose: () -> Unit) {
     var heardLine by rememberSaveable { mutableStateOf("") }
     var answer by remember { mutableStateOf<VoiceAnswer?>(null) }
     var erred by remember { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    var deniedMic by rememberSaveable { mutableStateOf(false) }
 
-    fun heard(text: String?) {
+    // One answer path for both the microphone and the typed box.
+    fun ask(text: String) {
+        val trimmed = text.trim()
         phase = 2
-        if (text.isNullOrBlank()) {
+        if (trimmed.isBlank()) {
             heardLine = ""
             erred = true
             answer = null
             return
         }
-        heardLine = text
+        heardLine = trimmed
         erred = false
         val (bills, tests) = data ?: (emptyList<SavedBill>() to emptyList<SavedTest>())
-        answer = VoiceAnswers.answer(text, bills, tests)
+        answer = VoiceAnswers.answer(trimmed, bills, tests)
     }
 
-    val hearing = remember(langTag) { Hearing(context, langTag, { heard(it) }, { heard(null) }) }
+    val hearing = remember(langTag) { Hearing(context, langTag, { ask(it) }, { ask("") }) }
     DisposableEffect(hearing, speaker) {
         onDispose {
             hearing.destroy()
@@ -235,33 +246,53 @@ internal fun AskScreen(records: SavedRecords, onClose: () -> Unit) {
         else -> null
     }
 
-    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun micAllowed() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(micAllowed()) }
+    // Granting from the dialog starts listening straight away; refusing says so instead of staying silent.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = ok
+        deniedMic = !ok
+        if (ok) {
+            phase = 1
+            answer = null
+            erred = false
+            hearing.start()
+        }
+    }
+    // Picks up a change made in the settings app while this screen was open.
+    LifecycleResumeEffect(Unit) {
+        granted = micAllowed()
+        onPauseOrDispose { }
+    }
     val canHear = remember { hasHearing(context) }
 
+    fun startListening() {
+        if (!granted) {
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            deniedMic = false
+            phase = 1
+            answer = null
+            erred = false
+            hearing.start()
+        }
+    }
+
+    val typedLabel = stringResource(R.string.voice_type_label)
     Page(bottom = { BlockButton(stringResource(R.string.back), onClose) }) {
         BasicText(stringResource(R.string.voice_ask_title), style = Look.Title)
         BasicText(stringResource(R.string.voice_ask_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         if (!canHear) {
             Problem(R.string.voice_unavailable)
+        } else if (phase == 1) {
+            BasicText(stringResource(R.string.voice_listening), Modifier.padding(vertical = 10.dp), Look.Label)
+            BlockButton(stringResource(R.string.voice_stop), {
+                hearing.stop()
+                phase = 0
+            })
         } else {
-            if (phase == 1) {
-                BasicText(stringResource(R.string.voice_listening), Modifier.padding(vertical = 10.dp), Look.Label)
-                BlockButton(stringResource(R.string.voice_stop), {
-                    hearing.stop()
-                    phase = 0
-                })
-            } else {
-                BlockButton(stringResource(R.string.voice_tap), {
-                    if (!granted) permission.launch(Manifest.permission.RECORD_AUDIO)
-                    else {
-                        phase = 1
-                        answer = null
-                        erred = false
-                        hearing.start()
-                    }
-                })
-            }
+            BlockButton(stringResource(R.string.voice_tap), ::startListening)
+            if (deniedMic) Problem(R.string.voice_permission_denied)
         }
         if (heardLine.isNotBlank()) {
             BasicText(stringResource(R.string.voice_heard, heardLine), Modifier.padding(top = 14.dp), Look.Label)
@@ -270,6 +301,27 @@ internal fun AskScreen(records: SavedRecords, onClose: () -> Unit) {
             Rule(Modifier.padding(vertical = 10.dp))
             BasicText(answerLine, Modifier.padding(top = 8.dp), Look.Body)
         }
+        // Typing always works, with or without a microphone or recognition.
+        Rule(Modifier.padding(vertical = 14.dp))
+        BasicText(typedLabel, Modifier.padding(bottom = 6.dp), Look.Label)
+        BasicTextField(
+            typed, { typed = it },
+            Modifier.fillMaxWidth().background(Look.Lcd).padding(horizontal = 12.dp)
+                .semantics { contentDescription = typedLabel },
+            textStyle = Look.Body,
+            singleLine = true,
+            cursorBrush = SolidColor(Look.Ink),
+            decorationBox = { field ->
+                Box(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                    if (typed.isEmpty()) BasicText(stringResource(R.string.voice_type_hint), style = Look.Note.copy(color = Look.Faded))
+                    field()
+                }
+            }
+        )
+        BlockButton(
+            stringResource(R.string.voice_ask_button), { ask(typed); typed = "" },
+            Modifier.padding(top = 10.dp), enabled = typed.isNotBlank()
+        )
     }
 }
 
