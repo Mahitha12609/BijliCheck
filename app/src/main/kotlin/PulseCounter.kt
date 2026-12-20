@@ -103,12 +103,34 @@ private fun countStill(video: Brightness, frameUs: Double, gaps: Boolean): Pulse
             abs(it.starts.size - light.starts.size) > max(1.0, light.starts.size * 0.05)
     }
     val starts = light.starts
+    val pulses = estimatePulses(starts)
     return PulseCount(
-        starts.size,
+        pulses,
         if (gaps || rival) Timing.UNSURE else light.timing,
         seconds,
-        if (starts.size > 1) (starts.last() - starts.first()) / 1e6 / (starts.size - 1) else null
+        if (pulses > 1) (starts.last() - starts.first()) / 1e6 / (pulses - 1) else null
     )
+}
+
+/**
+ * A real meter light is lit for roughly one video frame, so a pulse that falls entirely between two frames is never
+ * seen. Detected pulses stay evenly spaced, so an interval of about twice the usual one holds one missed pulse: every
+ * interval between detected pulses is counted against the median interval.
+ */
+internal fun estimatePulses(starts: List<Long>): Int {
+    if (starts.size < 3) return starts.size
+    val intervals = DoubleArray(starts.size - 1) { (starts[it + 1] - starts[it]).toDouble() }
+    val usual = median(intervals)
+    if (usual <= 0.0) return starts.size
+    var pulses = 1
+    for (gap in intervals) {
+        val ratio = gap / usual
+        val whole = max(1, (ratio + 0.5).toInt())
+        // Only a gap that sits close to a whole number of usual intervals held missed pulses; a skewed
+        // median from a genuinely changed load must not double-count.
+        pulses += if (abs(ratio - whole) <= 0.2) whole else 1
+    }
+    return pulses
 }
 
 /** Each cell's median, and the third-brightest value it reached. */

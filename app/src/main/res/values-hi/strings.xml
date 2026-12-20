@@ -677,7 +677,11 @@
     <string name="voice_listening">सुन रहा हूँ…</string>
     <string name="voice_heard">मैंने सुना: %1$s</string>
     <string name="voice_hearing_wrong">सुनाई नहीं दिया। फिर से टैप करके बोलें।</string>
-    <string name="voice_unavailable">इस फ़ोन पर आवाज़ से पूछना उपलब्ध नहीं है। बटन से भी काम चल जाएगा।</string>
+    <string name="voice_unavailable">इस फ़ोन पर आवाज़ से पूछना उपलब्ध नहीं है — नीचे अपना सवाल लिखें।</string>
+    <string name="voice_permission_denied">इस ऐप के लिए माइक बंद है, इसलिए आवाज़ से नहीं पूछ सकते। नीचे अपना सवाल लिखें।</string>
+    <string name="voice_type_label">या अपना सवाल लिखें</string>
+    <string name="voice_type_hint">मेरा बिल ज़्यादा क्यों है?</string>
+    <string name="voice_ask_button">पूछें</string>
     <string name="voice_no_tts">यह फ़ोन जवाब बोल नहीं सकता। जवाब स्क्रीन पर दिख रहा है।</string>
     <string name="voice_no_match">आपके सेव डेटा से इसका जवाब नहीं मिला। पूछें: मेरा बिल ज़्यादा क्यों है, कितनी यूनिट, तारीख क्या है, मीटर ठीक है?</string>
     <string name="voice_no_data">इसका जवाब सेव डेटा से मिलता है, और अभी कुछ सेव नहीं है। पहले बिल सेव करें या मीटर टेस्ट चलाएँ।</string>

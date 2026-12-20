@@ -66,9 +66,9 @@ class PulseCounterTest {
     private fun every(space: Double, from: Double = 0.31, until: Double = 60.0) =
         generateSequence(from) { it + space }.takeWhile { it < until - 0.1 }.toList()
 
-    private fun check(name: String, scene: Scene, timing: Timing = Timing.STEADY) {
+    private fun check(name: String, scene: Scene, timing: Timing = Timing.STEADY, pulses: Int = scene.starts.size) {
         val count = countPulses(scene.film())
-        assertEquals("$name: $count", scene.starts.size, count.pulses)
+        assertEquals("$name: $count", pulses, count.pulses)
         assertEquals("$name: $count", timing, count.timing)
     }
 
@@ -99,7 +99,7 @@ class PulseCounterTest {
 
     @Test
     fun doesNotVouchForUnevenBlinks() {
-        check("one hidden", Scene(every(1.125) - every(1.125)[20]), Timing.UNSURE)
+        check("one hidden", Scene(every(1.125) - every(1.125)[20]), Timing.UNSURE, every(1.125).size)
         check("load switched off", Scene(every(1.125, until = 35.0)), Timing.UNSURE)
         check("load changed", Scene(every(1.125, until = 30.0) + every(0.5, from = 30.4)), Timing.UNSURE)
         check("too few", Scene(listOf(10.0, 30.0, 50.0)), Timing.UNSURE)
@@ -110,6 +110,15 @@ class PulseCounterTest {
     fun doesNotVouchForMissingVideo() {
         val scene = Scene(every(1.125), drop = { it in 20.0..20.3 })
         assertEquals(Timing.UNSURE, countPulses(scene.film()).timing)
+    }
+
+    @Test
+    fun countsMissedPulsesByTheUsualInterval() {
+        val full = every(1.125)
+        // A pulse that falls between frames leaves a gap of about twice the usual interval; two together, three
+        // times. The median interval puts the missed pulses back, while the timing stays unsure.
+        check("one missed", Scene(full - full[20]), Timing.UNSURE, full.size)
+        check("two missed", Scene(full - full[20] - full[21]), Timing.UNSURE, full.size)
     }
 
     @Test
