@@ -53,14 +53,18 @@ The kWh number on the display is read by `SegmentDisplay.kt`, because text model
 
 The app reads the photos and videos the user takes or chooses, and nothing else: no messages, notifications or other personal records. `billing/prepaid` and `billing/rights` need those, so they are not part of the app build.
 
+**Voice**. A Listen button reads the bill result or the investigation's primary action aloud in English or Hindi (on-device TextToSpeech). On the Home screen, **Ask by voice** answers from saved data: why my bill is high, how many units, when it is due, is my meter OK. The answer is spoken and shown on screen. Speech recognition stays on the phone; a polite note appears where it is unavailable.
+
+**Complaint copilot** packs everything saved — bills, meter tests, prepaid records, cut records, letters, replacements and readings — into one PDF shared through the Android share sheet, and lists the escalation ladder: 1912 helpline → utility office → CGRF → Ombudsman. **Remind me in 7 days** schedules a local follow-up notification.
+
 The app has no internet permission, and ML Kit's usage reporting is removed in the manifest.
 
 
 ## Round 2 validation and limits
 
-The final offline debug build passed 124 app and 5 billing tests, plus 4 separate reference checks. Android lint reported 0 errors and 40 warnings. The instrumentation APK compiled with 12 tests. No connected phone was available to run it. Real OCR accuracy, pulse counting, screen layouts, printing and accessibility still need device checks.
+The offline debug build passes 153 app and 7 billing JUnit tests. Android lint reported 0 errors. The instrumentation APK compiles; no connected phone was available to run it. Real OCR accuracy, pulse counting, screen layouts, printing and accessibility still need device checks.
 
-Use local media up to 200 MiB. Typed readings are excluded from photo forecasts and complaint proof. Consumer accounts are confirmed by the user. UP effective dates, Andhra rates and a Maharashtra rate conflict limit pricing. This prototype has no new tariff feed, voice assistant or replacement audit. It relies on the Android device lock. Private media can retain location metadata. Only share reviewed letters and attachments.
+Use local media up to 200 MiB. Typed readings are excluded from photo forecasts and complaint proof. Consumer accounts are confirmed by the user. UP effective dates, Andhra rates and a Maharashtra rate conflict limit pricing. UP power-cut rules follow the published SOP; a cut on Sunday, a holiday or within the 3-day grace is flagged. The 7-day reminder needs notification permission on Android 13+. It relies on the Android device lock. Private media can retain location metadata. Only share reviewed letters and attachments.
 
 - [Final report and APK checksum](docs/FINAL_INTEGRATION_REPORT.md)
 - [Review dispositions](docs/FINAL_UI_REVIEW.md) and [phone test record](docs/DEVICE_TEST_CHECKLIST.md)

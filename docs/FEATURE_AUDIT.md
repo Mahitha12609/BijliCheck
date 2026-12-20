@@ -5,28 +5,27 @@ Status: WORKS end-to-end / PARTIAL / MISSING. Verified against the merged tree.
 | # | Feature | Status | Main file | What's missing |
 |---|---|---|---|---|
 | 1 | Meter Truth Test | WORKS | app/src/main/kotlin/TruthScreen.kt | — |
-| 1b | Creep test (slow meter drift) | MISSING | — | No creep logic anywhere |
-| 2 | Meter Replacement Audit | MISSING | — | No replacement-audit flow implemented |
+| 1b | Creep test (everything-off film) | WORKS | app/src/main/kotlin/TruthScreen.kt | Device check pending |
+| 2 | Meter Replacement Audit | WORKS | app/src/main/kotlin/ReplacementScreen.kt | — |
 | 3 | Bill X-ray | WORKS | billing/xray/src/main/kotlin/BillXray.kt | — |
-| 4 | Prepaid Guard | MISSING | billing/prepaid (not built) | Module not in billing build |
-| 5 | Disconnection rights | MISSING | billing/rights (not built) | Module not in billing build |
-| 6 | Complaint Copilot | WORKS | app/src/main/kotlin/GuidedCase.kt | — |
+| 4 | Prepaid Guard | WORKS | app/src/main/kotlin/PrepaidScreen.kt | Pasted SMS only (no READ_SMS) |
+| 5 | Disconnection rights | WORKS | billing/rights/src/main/kotlin/Rights.kt | UP licensees only |
+| 6 | Complaint Copilot | WORKS | app/src/main/kotlin/CopilotScreen.kt | — |
 | 7 | Usage log + trends + slab alert | WORKS | app/src/main/kotlin/HomeUsage.kt | — |
 | 8 | Appliance X-ray | WORKS | app/src/main/kotlin/ApplianceLabel.kt | — |
 | 9 | Saving plan | WORKS | billing/savings (built-in) | — |
-| 10 | News radar | MISSING | — | No news feed component |
-| 11 | Voice assistant (HI/EN) | MISSING | — | No TTS/SpeechRecognizer |
-| 12 | Tenant/Solar/Family + power-cut diary | MISSING | — | Only tariff/savings tags reference them |
+| 10 | News radar | MISSING | — | Dropped: needs network |
+| 11 | Voice assistant (HI/EN) | WORKS | app/src/main/kotlin/Voice.kt | On-device only |
+| 12 | Tenant/Solar/Family + power-cut diary | PARTIAL | app/src/main/kotlin/PrepaidScreen.kt | Cut diary done; tenant/solar/family not built |
 | — | Hindi UI | WORKS | app/src/main/res/values-hi/strings.xml | — |
 | — | 6-step investigation | WORKS | app/src/main/kotlin/InvestigationScreen.kt | — |
 | — | Offline | PARTIAL | local storage, CameraScreen.kt | FindPlace needs network |
-| — | Delete-all | MISSING | RecordsScreen.kt | Per-record remove only |
+| — | Delete-all | WORKS | Settings (wipe all app data) | — |
 | — | Sample data | WORKS | CameraScreen.kt (try_sample) | Device check pending |
-| — | Release build | PARTIAL | submission/BijliCheck-release.apk | Signing not re-verified |
+| — | Release build | PARTIAL | submission/BijliCheck-release.apk | Signed by user; unsigned rebuild only |
 
-## Dead / demo screens & buttons
-- `Removed unused` — none found: investigation now runs the real engine, no stub.
-- FindPlace (place lookup) requires network — degrades offline.
-- Prepaid Guard, Disconnection rights, News radar, Voice assistant, and the
-  Tenant/Solar/Family modes have no entry points, so there are no dead buttons
-  pointing at them (they are simply absent).
+## Notes
+- Prepaid Guard and Disconnection rights are built into the billing module and wired in the app.
+- Speech (TTS + recognizer) runs entirely on the device; a graceful note shows where it is unavailable.
+- The evidence-pack PDF is written to the app's cache and shared only with the app the user picks.
+- Tenant, solar and family modes remain unbuilt; there are no dead buttons pointing at them.

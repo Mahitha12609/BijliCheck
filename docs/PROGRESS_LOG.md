@@ -110,3 +110,11 @@
   "Remind me in 7 days" AlarmManager notification. All EN + HI strings added.
 - Tests: 153 app (VoiceTest 8, EvidencePackTest 4) + 7 billing JUnit pass; assembleDebug OK.
 - Open: release signing (blocked), docs, sample demo, device testing.
+
+## 2026-12-20 — STEP 8/9 (rebuild + docs)
+- Rebuilt submission/BijliCheck.apk + BijliCheck-test.apk (debug + androidTest).
+- Release: kept prior signed BijliCheck-release.apk; fresh build is unsigned —
+  signing needs the keystore owner (auto-mode rules).
+- README, FEATURE_AUDIT and OVERNIGHT_REPORT refreshed.
+- Tests: 153 app + 7 billing pass; assembleDebug + assembleRelease OK.
+- Open: user signing, device testing, sample demo.
