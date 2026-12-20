@@ -31,6 +31,17 @@ assembleDebug + PROGRESS_LOG + commit + push after every step.
   signed release therefore does not contain STEP 6–7; signing is the one step
   that needs a human.
 
+## STEP 8–9 final (2026-12-20 evening)
+- `README.md` rewritten: 2-minute try (install → sample → "Is my bill correct?"),
+  the three questions, features, honest limits, tariffs (TGSPDCL, UPPCL, MSEDCL,
+  AP), team (Mahitha, Vainateya). `docs/FEATURE_AUDIT.md` updated.
+- Release APK built: `app/build/outputs/apk/release/app-release-unsigned.apk`,
+  versionName 1.0-round2 (51,460,035 bytes, 2026-12-20 13:06, BUILD SUCCESSFUL).
+- Signing still pending: the keystore + DPAPI password file live in a restricted
+  directory outside the repo (see docs/APK_SECURITY_AUDIT.md), so the owner must
+  run zipalign + apksigner and copy to submission/BijliCheck-release.apk. The
+  earlier signed APK was left untouched.
+
 ## Open
-- Sign a fresh release APK with steps 6–7 (needs the keystore owner).
+- Sign the 1.0-round2 release (needs the keystore owner).
 - Device testing (creep test, OCR, voice on real hardware) and sample demo.

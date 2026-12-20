@@ -56,4 +56,4 @@
 | Meter replacement audit | ✅ Done |
 | Prepaid guard + disconnection rights | ✅ Done |
 | Device testing | PENDING |
-| Release APK | PENDING |
+| Release APK | PENDING (1.0-round2 built; signing needs keystore owner) |
