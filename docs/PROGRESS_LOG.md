@@ -79,3 +79,10 @@
 - Tests: 139 app + 5 billing pass; assembleDebug SUCCESS.
 - Open: STEP 4–7 (replacement audit, prepaid guard, voice, complaint copilot), release
   signing, sample demo, device testing.
+## 2026-12-20 (STEP 4)
+- Meter replacement audit (ReplacementScreen): under My records; old meter (seal check:
+  photo dial + serial, old/new meter photos, question list, verdict + save) and missing
+  seal (photo, notes, saved as evidence); records kept via keepReplacement, EN/HI strings.
+- Tests: 139 app + 7 billing (prepaid, rights suites now built in) pass; assembleDebug
+  SUCCESS.
+- Open: STEP 5–7, release signing, sample demo, device testing.
