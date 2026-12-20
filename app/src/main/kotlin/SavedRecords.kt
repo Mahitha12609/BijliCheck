@@ -39,6 +39,29 @@ data class AppliancePreset(val name: String, val watts: BigDecimal, val hours: B
 
 data class SavedBill(val id: String, val entry: BillEntry)
 
+/** One meter swap: what the old meter ended on, what the new one started on, and whether the user was told. */
+data class ReplacementRecord(
+    val id: String, val at: Instant,
+    val oldSerial: String?, val oldReading: BigDecimal?, val newSerial: String?, val newReading: BigDecimal?,
+    val informed: Boolean?, val day: LocalDate?,
+    val oldPhoto: String?, val sealsPhoto: String?
+)
+
+/** One pasted prepaid message kept as evidence, with what the parser recognized.
+ * [source] keeps the raw text so nothing is lost in parsing. */
+data class PrepaidRecord(
+    val id: String, val at: Instant,
+    val kind: String?, val amount: BigDecimal?,
+    val day: LocalDate?, val balance: BigDecimal?, val units: BigDecimal?,
+    val reference: String?, val source: String
+)
+
+/** A recorded power cut: when, where (state), when the balance had reached zero, holiday. */
+data class CutRecord(
+    val id: String, val at: Instant, val cutAt: Instant?,
+    val state: String?, val zeroSince: LocalDate?, val holiday: Boolean?
+)
+
 // An absent serial must never compare equal to another absent serial.
 internal fun String?.meterKey(): String? = plainSerial(orEmpty()).takeUnless {
     it in setOf("", "NA", "NONE", "UNKNOWN", "NOTGIVEN", "NULL")
@@ -215,6 +238,91 @@ class SavedRecords(private val folder: File) {
             setProperty("watts", value.watts.toPlainString())
             setProperty("hours", value.hours.toPlainString())
         })
+    }
+
+    /** Newest first. */
+    fun replacements(): List<ReplacementRecord> = records("replacement") { id, at, record ->
+        ReplacementRecord(
+            id, at,
+            record.getProperty("old.serial"), record.decimal("old.kwh"),
+            record.getProperty("new.serial"), record.decimal("new.kwh"),
+            record.flag("informed"), record.getProperty("day")?.let(LocalDate::parse),
+            record.getProperty("old.photo"), record.getProperty("seals.photo")
+        )
+    }.reversed()
+
+    /** Newest first. */
+    fun prepaid(): List<PrepaidRecord> = records("prepaid") { id, at, record ->
+        PrepaidRecord(
+            id, at, record.getProperty("kind"), record.decimal("amount"),
+            record.getProperty("day")?.let(LocalDate::parse), record.decimal("balance"),
+            record.decimal("units"), record.getProperty("reference"), record.getProperty("source").orEmpty()
+        )
+    }.reversed()
+
+    @Synchronized
+    fun keepPrepaid(
+        kind: String?, amount: BigDecimal?, day: LocalDate?, balance: BigDecimal?, units: BigDecimal?,
+        reference: String?, source: String, now: Instant = Instant.now()
+    ): String {
+        require(source.isNotBlank() || amount != null)
+        amount?.let { require(it.signum() > 0) }
+        Files.createDirectories(folder.toPath())
+        var stamp = now
+        while (file("prepaid-${STAMP.format(stamp)}.properties").exists()) stamp = stamp.plusMillis(1)
+        val id = "prepaid-${STAMP.format(stamp)}"
+        write(file("$id.properties"), Properties().apply {
+            for ((name, value) in mapOf(
+                "kind" to kind, "amount" to amount?.toPlainString(), "day" to day?.toString(),
+                "balance" to balance?.toPlainString(), "units" to units?.toPlainString(),
+                "reference" to reference, "source" to source
+            )) if (value != null) setProperty(name, value)
+        })
+        return id
+    }
+
+    /** Newest first. */
+    fun cuts(): List<CutRecord> = records("cut") { id, at, record ->
+        CutRecord(
+            id, at, record.getProperty("cutAt")?.let(Instant::parse), record.getProperty("state"),
+            record.getProperty("zeroSince")?.let(LocalDate::parse), record.flag("holiday")
+        )
+    }.reversed()
+
+    @Synchronized
+    fun keepCut(cutAt: Instant, state: String?, zeroSince: LocalDate?, holiday: Boolean?, now: Instant = Instant.now()): String {
+        Files.createDirectories(folder.toPath())
+        var stamp = now
+        while (file("cut-${STAMP.format(stamp)}.properties").exists()) stamp = stamp.plusMillis(1)
+        val id = "cut-${STAMP.format(stamp)}"
+        write(file("$id.properties"), Properties().apply {
+            setProperty("cutAt", cutAt.toString())
+            for ((name, value) in mapOf(
+                "state" to state, "zeroSince" to zeroSince?.toString(), "holiday" to holiday?.toString()
+            )) if (value != null) setProperty(name, value)
+        })
+        return id
+    }
+
+    @Synchronized
+    fun keepReplacement(
+        oldSerial: String?, oldReading: BigDecimal?, newSerial: String?, newReading: BigDecimal?,
+        informed: Boolean?, day: LocalDate?, oldPhoto: String?, sealsPhoto: String?, now: Instant = Instant.now()
+    ): String {
+        requireNotNull(oldReading).let { require(it.signum() >= 0) }
+        requireNotNull(newReading).let { require(it.signum() >= 0) }
+        Files.createDirectories(folder.toPath())
+        var stamp = now
+        while (file("replacement-${STAMP.format(stamp)}.properties").exists()) stamp = stamp.plusMillis(1)
+        val id = "replacement-${STAMP.format(stamp)}"
+        write(file("$id.properties"), Properties().apply {
+            for ((name, value) in mapOf(
+                "old.serial" to oldSerial, "old.kwh" to oldReading?.toPlainString(),
+                "new.serial" to newSerial, "new.kwh" to newReading?.toPlainString(), "informed" to informed?.toString(),
+                "day" to day?.toString(), "old.photo" to oldPhoto, "seals.photo" to sealsPhoto
+            )) if (value != null) setProperty(name, value)
+        })
+        return id
     }
 
     fun appliances(): List<HomeAppliance> {

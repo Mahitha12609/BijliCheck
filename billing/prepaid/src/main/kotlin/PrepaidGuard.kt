@@ -62,6 +62,12 @@ class Audit internal constructor(
 }
 
 object PrepaidGuard {
+    /** Payments whose linked credit never appears within `limit` after they occurred.
+     * Each return keeps its own evidence reference for follow-up. */
+    fun missingRecharges(audit: Audit, asOf: Instant, limit: java.time.Duration = java.time.Duration.ofHours(24)) =
+        audit.recharges.filter {
+            it.state == State.PENDING && it.payment.occurred.plus(limit) <= asOf
+        }
     /** Replay with all known records as of a given instant. Pass later credits even for older windows. */
     fun audit(window: Window, events: List<Event>, asOf: Instant): Audit {
         val warnings = mutableSetOf<Warning>()

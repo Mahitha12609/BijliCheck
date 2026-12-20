@@ -37,6 +37,7 @@ import bijlicheck.vision.records.HomeUsage
 import bijlicheck.vision.records.MeterReading
 import bijlicheck.vision.records.SavedBill
 import bijlicheck.vision.records.SavedLetter
+import bijlicheck.vision.records.ReplacementRecord
 import bijlicheck.vision.records.SavedRecords
 import bijlicheck.vision.records.SavedTest
 import bijlicheck.vision.records.Savings
@@ -60,20 +61,24 @@ data class Saved(
     val tests: List<SavedTest> = emptyList(),
     val letters: List<SavedLetter> = emptyList(),
     val appliances: List<HomeAppliance> = emptyList(),
-    val manual: List<MeterReading> = emptyList()
+    val manual: List<MeterReading> = emptyList(),
+    val replacements: List<ReplacementRecord> = emptyList()
 )
 
 private enum class Screen { LIST, USAGE, SAVINGS, LETTER }
 
 @Composable
-fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> Unit, onInvestigate: () -> Unit = {}) {
+fun Records(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Unit, onInvestigate: () -> Unit = {}) {
+    val records = store.records
     var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
     var letter by rememberSaveable { mutableStateOf<String?>(null) }
+    var replacing by rememberSaveable { mutableStateOf(false) }
+    var prepaid by rememberSaveable { mutableStateOf(false) }
     var changes by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf<Saved?>(null) }
     LaunchedEffect(changes) {
         saved = withContext(Dispatchers.IO) {
-            Saved(records.readings(), records.bills(), records.tests(), records.letters(), records.appliances(), records.manualReadings())
+            Saved(records.readings(), records.bills(), records.tests(), records.letters(), records.appliances(), records.manualReadings(), records.replacements())
         }
     }
     fun change(action: () -> Unit) {
@@ -84,17 +89,28 @@ fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> U
             say(R.string.error_capture)
         }
     }
+    if (replacing) {
+        ReplacementEntry(store, say) { replacing = false }
+        return
+    }
+    if (prepaid) {
+        PrepaidEntry(store, say) { prepaid = false }
+        return
+    }
     BackHandler(screen != Screen.LIST) { screen = Screen.LIST }
 
     val now = remember(changes) { Instant.now() }
     val all = saved ?: return Page({}, { Tabs(tabs) }) {}
     val bill = all.bills.firstOrNull()?.entry
     when (screen) {
-        Screen.LIST -> RecordList(all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }, onInvestigate) {
+        Screen.LIST -> RecordList(
+            all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }, onInvestigate,
+            { replacing = true }, { prepaid = true }
+        ) {
             letter = it
             screen = Screen.LETTER
         }
-        Screen.USAGE -> UsagePage(remember(all) { homeUsage(all.readings, bill, now) }, { screen = Screen.LIST }) { reading ->
+        Screen.USAGE -> UsagePage(remember(all) { homeUsage(all.readings, bill, now) }, { screen = Screen.LIST }, { replacing = true }) { reading ->
             change { records.leaveOut(reading.id, !reading.leftOut) }
         }
         Screen.SAVINGS -> SavingsPage(
@@ -113,7 +129,7 @@ internal fun Tabs(tabs: @Composable () -> Unit) {
 @Composable
 internal fun RecordList(
     all: Saved, now: Instant, tabs: @Composable () -> Unit, onUsage: () -> Unit, onSavings: () -> Unit, onInvestigate: () -> Unit,
-    onLetter: (String?) -> Unit
+    onReplacement: () -> Unit, onPrepaid: () -> Unit, onLetter: (String?) -> Unit
 ) {
     Page({}, { Tabs(tabs) }) {
         BasicText(stringResource(R.string.records_title), style = Look.Title)
@@ -123,6 +139,19 @@ internal fun RecordList(
         LinkRow(stringResource(R.string.usage_title), stringResource(R.string.usage_about), onUsage)
         LinkRow(stringResource(R.string.savings_title), stringResource(R.string.savings_about), onSavings)
         LinkRow(stringResource(R.string.letter_title), stringResource(R.string.letter_about)) { onLetter(null) }
+        LinkRow(stringResource(R.string.replacement_link), stringResource(R.string.replacement_about), onReplacement)
+        LinkRow(stringResource(R.string.prepaid_link), stringResource(R.string.prepaid_about), onPrepaid)
+        if (all.replacements.isEmpty()) Hint(stringResource(R.string.replacement_none)) else {
+            Heading(R.string.replacement_heading)
+            for (r in all.replacements) {
+                BasicText(
+                    stringResource(R.string.replacement_line, showDate(r.at.indiaDate()), r.oldSerial ?: "—", r.newSerial ?: "—"),
+                    Modifier.padding(vertical = 6.dp), Look.Body
+                )
+                Fact(stringResource(R.string.replacement_readings), "${r.oldReading ?: "—"} → ${r.newReading ?: "—"}")
+                if (r.informed != true) Hint(stringResource(R.string.replacement_uninformed))
+            }
+        }
         if (all.manual.isNotEmpty()) {
             Heading(R.string.typed)
             Hint(stringResource(R.string.manual_history))
@@ -172,7 +201,7 @@ private fun shortDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0]))
 
 @Composable
-internal fun UsagePage(usage: HomeUsage, onBack: () -> Unit, onLeaveOut: (MeterReading) -> Unit) {
+internal fun UsagePage(usage: HomeUsage, onBack: () -> Unit, onReplacement: () -> Unit, onLeaveOut: (MeterReading) -> Unit) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     Page({ Row(Modifier.padding(20.dp, 12.dp)) { TextButton(stringResource(R.string.back), onBack) } }) {
         BasicText(stringResource(R.string.usage_title), style = Look.Title)
@@ -221,6 +250,7 @@ internal fun UsagePage(usage: HomeUsage, onBack: () -> Unit, onLeaveOut: (MeterR
         if (usage.rows.isEmpty()) return@Page
         Heading(R.string.photos_heading)
         BasicText(stringResource(R.string.photos_note), Modifier.padding(vertical = 8.dp), Look.Note)
+        TextButton(stringResource(R.string.replacement_link), onReplacement)
         Rule()
         for (row in usage.rows) {
             val reading = row.reading

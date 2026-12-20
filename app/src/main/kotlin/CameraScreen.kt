@@ -105,7 +105,7 @@ fun CameraScreen() {
     if (settings) {
         SettingsPage(store, ::say) { settings = false }
     } else if (capture == null) {
-        Records(store.records, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
+        Records(store, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
     } else if (capture == Mode.INVESTIGATE) {
         if (investigating) InvestigationEntry(store, sample, ::home, ::say)
         else Home({ sample = it; investigating = true }, { mode = it }, { settings = true })

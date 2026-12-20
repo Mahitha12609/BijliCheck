@@ -86,3 +86,17 @@
 - Tests: 139 app + 7 billing (prepaid, rights suites now built in) pass; assembleDebug
   SUCCESS.
 - Open: STEP 5–7, release signing, sample demo, device testing.
+
+## 2026-12-20 (STEP 5)
+- Prepaid guard (PrepaidScreen under My records): paste a message (SMS text pasted by the
+  user; app never reads SMS), tolerant freeform parser (date, recharge, deduction, balance,
+  units, reference) plus strict labelled one; balance forecast (Rs left, days, run-out day,
+  top-up); deduction-vs-units×rate mismatch >10% flagged; payment with no balance rise in
+  24h = missing recharge, kept as evidence. Samples clearly labelled "sample message".
+- "My power was cut": date/time, zero-balance day, holiday?; UP checks (3-day grace, no cut
+  on Sunday/public holiday, UP-SOP 16.11.1), other states get "rules not added yet";
+  possible violation drafts a complaint letter, saved with the cut record.
+- prepaid + rights modules now built into billing (7 suites). Engine: Scan, DeductionCheck.
+  significant(10%), missingRecharges(24h), estimateBalances, Rights.cutCheck.
+- Tests: 141 app (prepaid/cut round-trip) + 7 billing pass; assembleDebug SUCCESS.
+- Open: STEP 6–7, release signing, sample demo, device testing.

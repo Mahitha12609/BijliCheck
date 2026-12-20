@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -310,6 +311,59 @@ class RecordsTest {
             assertNull(usage.ahead?.money)
             assertNull(usage.slab)
         }
+    }
+
+    @Test
+    fun keepsAReplacementRecord() {
+        val old = BigDecimal("4827.3")
+        val id = records.keepReplacement("OLD-123", old, "NEW-456", "0.5".toBigDecimal(), false,
+            LocalDate.parse("2026-12-15"), "meter-a.jpg", "meter-b.jpg", at("2026-12-16"))
+        val saved = records.replacements().single()
+        assertEquals(id, saved.id)
+        assertEquals("OLD-123", saved.oldSerial)
+        assertEquals(old, saved.oldReading)
+        assertEquals(BigDecimal("0.5"), saved.newReading)
+        assertEquals(false, saved.informed)
+        assertEquals(LocalDate.parse("2026-12-15"), saved.day)
+        assertEquals("meter-a.jpg", saved.oldPhoto)
+        assertEquals("meter-b.jpg", saved.sealsPhoto)
+        assertTrue(records.readings().isEmpty())
+        val before = records.replacements().size
+        assertThrows(IllegalArgumentException::class.java) {
+            records.keepReplacement("O", BigDecimal("-1"), "N", BigDecimal.ONE, true, null, null, null, at("2026-12-17"))
+        }
+        assertEquals(before, records.replacements().size)
+    }
+
+    @Test
+    fun keepsPrepaidAndCutRecords() {
+        val id = records.keepPrepaid(
+            "DEDUCTION", "55".toBigDecimal(), LocalDate.parse("2026-12-03"), "455".toBigDecimal(),
+            "9".toBigDecimal(), "S2", "(Sample message) Deducted Rs 55", at("2026-12-03")
+        )
+        val events = records.prepaid()
+        assertEquals(1, events.size)
+        val saved = events.single()
+        assertEquals(id, saved.id)
+        assertEquals("DEDUCTION", saved.kind)
+        assertEquals("55".toBigDecimal(), saved.amount)
+        assertEquals(LocalDate.parse("2026-12-03"), saved.day)
+        assertEquals("455".toBigDecimal(), saved.balance)
+        assertEquals("9".toBigDecimal(), saved.units)
+        assertEquals("S2", saved.reference)
+        assertTrue(saved.source.contains("Deducted"))
+        assertThrows(IllegalArgumentException::class.java) {
+            records.keepPrepaid(null, null, null, null, null, null, "  ", at("2026-12-04"))
+        }
+        assertEquals(1, records.prepaid().size)
+        val cutAt = at("2026-12-05", "10:30")
+        records.keepCut(cutAt, "UP", LocalDate.parse("2026-12-02"), null, at("2026-12-05"))
+        val cut = records.cuts().single()
+        assertEquals(cutAt, cut.cutAt)
+        assertEquals("UP", cut.state)
+        assertEquals(LocalDate.parse("2026-12-02"), cut.zeroSince)
+        assertNull(cut.holiday)
+        assertTrue(records.readings().isEmpty())
     }
 
     @Test fun disputedHigherSlabDoesNotGenerateAPriceAlert() {

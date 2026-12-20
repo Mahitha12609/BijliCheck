@@ -2,9 +2,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { id("org.jetbrains.kotlin.jvm") }
 
-// Only what a bill and the user's own meter photos can feed. prepaid and rights need payment
-// messages and power cut records, which the app does not read, so they are not built in.
-val modules = listOf("tariff", "xray", "usage", "savings", "complaint")
+// All modules are built in. Prepaid and rights are fed by pasted SMS text and user-entered
+// cut records; the app never reads messages or contacts itself.
+val modules = listOf("tariff", "xray", "usage", "savings", "complaint", "prepaid", "rights")
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
