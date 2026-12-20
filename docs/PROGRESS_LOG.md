@@ -100,3 +100,13 @@
   significant(10%), missingRecharges(24h), estimateBalances, Rights.cutCheck.
 - Tests: 141 app (prepaid/cut round-trip) + 7 billing pass; assembleDebug SUCCESS.
 - Open: STEP 6–7, release signing, sample demo, device testing.
+
+## 2026-12-20 — STEP 6 (voice) + STEP 7 (complaint copilot)
+- Voice: SpeakButton (TTS EN/HI) on bill + investigation results; Home "Ask by voice"
+  (SpeechRecognizer hi-IN/en-IN) answers high-bill/units/due/meter from saved data,
+  spoken + on-screen, graceful messages when speech is unavailable.
+- Copilot: evidence pack (bills, tests, prepaid, cuts, letters, replacements, readings)
+  rendered as PDF and shared via FileProvider; ladder 1912 → office → CGRF → Ombudsman;
+  "Remind me in 7 days" AlarmManager notification. All EN + HI strings added.
+- Tests: 153 app (VoiceTest 8, EvidencePackTest 4) + 7 billing JUnit pass; assembleDebug OK.
+- Open: release signing (blocked), docs, sample demo, device testing.

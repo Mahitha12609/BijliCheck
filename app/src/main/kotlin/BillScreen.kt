@@ -76,6 +76,7 @@ import bijlicheck.vision.bill.readBillPage
 import bijlicheck.vision.bill.showDate
 import bijlicheck.vision.bill.utilityFromPlace
 import bijlicheck.vision.text.readBillText
+import bijlicheck.vision.voice.SpeakButton
 import bijlicheck.app.TextButton
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -545,21 +546,23 @@ internal fun BillOutcome(
     val wrong = result.wrong.isNotEmpty()
     val right = result.right.isNotEmpty() && !wrong && result.ask.isEmpty()
     val plain = plainBill(entry, right)
+    val title = when {
+        wrong -> stringResource(R.string.result_wrong)
+        result.ask.isNotEmpty() -> pluralStringResource(R.plurals.result_ask, askCount, askCount)
+        result.right.isNotEmpty() && result.unchecked.isNotEmpty() -> stringResource(R.string.result_partial)
+        result.right.isNotEmpty() -> stringResource(R.string.result_right)
+        else -> stringResource(R.string.result_unchecked)
+    }
     Column(Modifier.fillMaxSize().background(Look.Casing).safeDrawingPadding().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
             BasicText(
-                when {
-                    wrong -> stringResource(R.string.result_wrong)
-                    result.ask.isNotEmpty() -> pluralStringResource(R.plurals.result_ask, askCount, askCount)
-                    result.right.isNotEmpty() && result.unchecked.isNotEmpty() -> stringResource(R.string.result_partial)
-                    result.right.isNotEmpty() -> stringResource(R.string.result_right)
-                    else -> stringResource(R.string.result_unchecked)
-                },
+                title,
                 style = Look.Title.copy(color = if (wrong) Look.Lamp else Look.Ink)
             )
             BasicText(plain, Modifier.padding(top = 8.dp, bottom = 4.dp), Look.Label)
             BasicText(meterLine(entry, own), Modifier.padding(bottom = 8.dp), Look.Body)
             Rule()
+            SpeakButton(listOf(title, plain, meterLine(entry, own)).joinToString(". "))
             TextButton(stringResource(if (workings) R.string.hide_workings else R.string.show_workings),
                 { workings = !workings }, Modifier.fillMaxWidth())
             if (workings) {

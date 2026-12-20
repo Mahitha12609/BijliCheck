@@ -71,6 +71,7 @@ import bijlicheck.app.Rule
 import bijlicheck.app.SETTINGS_NAME
 import bijlicheck.app.TextButton
 import bijlicheck.vision.records.ownReadings
+import bijlicheck.vision.voice.AskScreen
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
@@ -92,6 +93,7 @@ fun CameraScreen() {
     var sample by rememberSaveable { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf<Shot?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
     fun home() {
@@ -107,8 +109,9 @@ fun CameraScreen() {
     } else if (capture == null) {
         Records(store, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
     } else if (capture == Mode.INVESTIGATE) {
-        if (investigating) InvestigationEntry(store, sample, ::home, ::say)
-        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true })
+        if (asking) AskScreen(store.records) { asking = false }
+        else if (investigating) InvestigationEntry(store, sample, ::home, ::say)
+        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true }, { asking = true })
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (shot == null) {
@@ -404,7 +407,7 @@ private fun Modifier.cornerMarks() = drawBehind {
 
 
 @Composable
-private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: () -> Unit) {
+private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: () -> Unit, onAsk: () -> Unit) {
     Page(bottom = {}) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             BasicText(stringResource(R.string.app_name), style = Look.Title)
@@ -418,6 +421,7 @@ private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: 
         Card(stringResource(R.string.home_meter_card), stringResource(R.string.home_led)) { tool(Mode.LED) }
         Card(stringResource(R.string.home_why_card), stringResource(R.string.inv_note)) { start(false) }
         Rule()
+        SmallRow(stringResource(R.string.voice_ask_title)) { onAsk }
         SmallRow(stringResource(R.string.home_save_reading)) { tool(Mode.PHOTO) }
         SmallRow(stringResource(R.string.home_my_records)) { tool(null) }
         SmallRow(stringResource(R.string.try_sample)) { start(true) }

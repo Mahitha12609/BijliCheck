@@ -55,6 +55,7 @@ import bijlicheck.vision.records.InvestigationResult
 import bijlicheck.vision.records.NextAction
 import bijlicheck.vision.records.SavedBill
 import bijlicheck.vision.records.indiaDate
+import bijlicheck.vision.voice.SpeakButton
 import bijlicheck.vision.records.investigate
 import bijlicheck.vision.records.investigateLocalized
 import bijlicheck.vision.records.meterKey
@@ -722,6 +723,10 @@ private fun ActionStep(
             if (primary.limitation.isNotBlank()) {
                 BasicText(primary.limitation, Modifier.padding(top = 4.dp), Look.Note)
             }
+            val spoken = mutableListOf<String>()
+            spoken += actionLabel(result.nextAction)
+            for (f in result.findings) spoken += f.evidence
+            SpeakButton(spoken.joinToString(". "))
         }
 
         // Other findings

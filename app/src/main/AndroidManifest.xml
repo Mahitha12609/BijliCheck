@@ -6,6 +6,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Only asked for when the user taps the mic on "Ask by voice".
+         Speech stays on the phone (Android SpeechRecognizer / TextToSpeech). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Only asked for when the user turns on the 7-day complaint reminder. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Only asked for when the user taps "Add place" on a meter test. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -37,5 +44,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shares the complaint evidence PDF with other apps on the phone. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.evidence"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/evidence_paths" />
+        </provider>
+
+        <!-- Fires the "remind me in 7 days" notification for the complaint ladder. -->
+        <receiver
+            android:name="bijlicheck.vision.records.ReminderReceiver"
+            android:exported="false" />
     </application>
 </manifest>

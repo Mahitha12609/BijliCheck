@@ -52,6 +52,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
+import bijlicheck.vision.records.CopilotScreen
 import java.time.format.DateTimeFormatter
 
 /** Everything saved on the phone that these screens use. */
@@ -74,6 +75,7 @@ fun Records(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Uni
     var letter by rememberSaveable { mutableStateOf<String?>(null) }
     var replacing by rememberSaveable { mutableStateOf(false) }
     var prepaid by rememberSaveable { mutableStateOf(false) }
+    var copilot by rememberSaveable { mutableStateOf(false) }
     var changes by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf<Saved?>(null) }
     LaunchedEffect(changes) {
@@ -97,6 +99,10 @@ fun Records(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Uni
         PrepaidEntry(store, say) { prepaid = false }
         return
     }
+    if (copilot) {
+        CopilotScreen(records, say) { copilot = false }
+        return
+    }
     BackHandler(screen != Screen.LIST) { screen = Screen.LIST }
 
     val now = remember(changes) { Instant.now() }
@@ -105,7 +111,7 @@ fun Records(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Uni
     when (screen) {
         Screen.LIST -> RecordList(
             all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }, onInvestigate,
-            { replacing = true }, { prepaid = true }
+            { replacing = true }, { prepaid = true }, { copilot = true }
         ) {
             letter = it
             screen = Screen.LETTER
@@ -129,7 +135,7 @@ internal fun Tabs(tabs: @Composable () -> Unit) {
 @Composable
 internal fun RecordList(
     all: Saved, now: Instant, tabs: @Composable () -> Unit, onUsage: () -> Unit, onSavings: () -> Unit, onInvestigate: () -> Unit,
-    onReplacement: () -> Unit, onPrepaid: () -> Unit, onLetter: (String?) -> Unit
+    onReplacement: () -> Unit, onPrepaid: () -> Unit, onCopilot: () -> Unit, onLetter: (String?) -> Unit
 ) {
     Page({}, { Tabs(tabs) }) {
         BasicText(stringResource(R.string.records_title), style = Look.Title)
@@ -141,6 +147,7 @@ internal fun RecordList(
         LinkRow(stringResource(R.string.letter_title), stringResource(R.string.letter_about)) { onLetter(null) }
         LinkRow(stringResource(R.string.replacement_link), stringResource(R.string.replacement_about), onReplacement)
         LinkRow(stringResource(R.string.prepaid_link), stringResource(R.string.prepaid_about), onPrepaid)
+        LinkRow(stringResource(R.string.copilot_link), stringResource(R.string.copilot_about), onCopilot)
         if (all.replacements.isEmpty()) Hint(stringResource(R.string.replacement_none)) else {
             Heading(R.string.replacement_heading)
             for (r in all.replacements) {

@@ -33,7 +33,7 @@
 | 3 critical defects fixed | ✅ |
 | Investigation engine + 6-step workflow + EN/HI UI | ✅ Done |
 | Backend tests | 7 suites pass (tariff/xray/usage/savings/complaint/prepaid/rights) |
-| UI tests | 141 pass |
+| UI tests | 153 pass (15 classes) |
 | True-up verification | ✅ PASS (parsed FY line; CANNOT_VERIFY only when unreadable) |
 | M2 fixed-charge delta | ✅ 0 (15.40 fixed: recordedMd→1.94, removed FIXED provisional) |
 | Real engine-UI integration | ✅ Wired (ViewModel + withBillCheck) |
@@ -47,6 +47,8 @@
 | Creep test (everything-off film, 2 min) | ✅ Done |
 | Settings delete-all-data | ✅ Done |
 | Sample demo | PENDING |
+| Voice (Listen TTS + Ask-by-voice) | ✅ Done |
+| Complaint copilot (PDF pack + ladder + 7-day reminder) | ✅ Done |
 | Meter replacement audit | ✅ Done |
 | Prepaid guard + disconnection rights | ✅ Done |
 | Device testing | PENDING |
