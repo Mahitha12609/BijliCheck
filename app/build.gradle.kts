@@ -12,8 +12,8 @@ android {
         applicationId = "bijlicheck.app"
         minSdk = 26 // java.time, which the billing modules also need
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "1.0-round2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

@@ -62,8 +62,12 @@ data class BillAmounts(
 enum class Charge {
     FIXED, CUSTOMER, URBAN, EXTRA_LOAD, ENERGY, ENERGY_LESS_SUBSIDY, WHEELING, EXCESS_DEMAND, SOLAR_REBATE,
     PREPAID_REBATE, PROMPT_REBATE, DIGITAL_DISCOUNT, FUEL, TAXES, OTHER,
-    ARREARS, CREDITS, PRIOR_ROUNDING
+    ARREARS, CREDITS, PRIOR_ROUNDING, ELECTRICITY_DUTY, TRUE_UP
 }
+
+enum class TgCategory { LT_I_A, LT_I_B_i, LT_I_B_ii }
+
+data class TgAccount(val contractedKw: BigDecimal, val category: TgCategory? = null, val recordedMd: BigDecimal? = null)
 
 data class Line(
     val charge: Charge,
@@ -78,7 +82,8 @@ enum class Issue {
     INVALID_INPUT, NON_MONTHLY_CYCLE, OUTSIDE_SCHEDULE, UNSUPPORTED_LOAD,
     CHECK_CATEGORY, NEED_HISTORY, UP_START_UNCONFIRMED, AP_RATES_UNCONFIRMED, MH_RATE_CONFLICT,
     NEED_TOD_DATA, NEED_PAYMENT_DETAILS, NEED_FUEL, NEED_TAXES, NEED_OTHER_CHARGES,
-    NEED_ARREARS, NEED_CREDITS, NEED_PRIOR_ROUNDING, CHECK_DISCOUNT_COMBINATION
+    NEED_ARREARS, NEED_CREDITS, NEED_PRIOR_ROUNDING, CHECK_DISCOUNT_COMBINATION,
+    MD_EXCEEDS_CONTRACTED
 }
 
 sealed class Result {
@@ -97,7 +102,14 @@ sealed class Result {
     ) : Result() {
         fun amount(charge: Charge) = lines.filter { it.charge == charge }.sumOf { it.amount }
         val subtotal = lines.sumOf { it.amount }
-        val netBeforeUtilityRounding = subtotal.takeIf { issues.isEmpty() }
+        /** Net before rounding. Null when substantive issues exist; advisory issues like
+         * MD_EXCEEDS_CONTRACTED leave it intact. */
+        val netBeforeUtilityRounding = subtotal.takeIf {
+            issues.none { it in setOf(Issue.UP_START_UNCONFIRMED, Issue.AP_RATES_UNCONFIRMED,
+                Issue.MH_RATE_CONFLICT, Issue.CHECK_CATEGORY, Issue.CHECK_DISCOUNT_COMBINATION,
+                Issue.NEED_FUEL, Issue.NEED_TAXES, Issue.NEED_OTHER_CHARGES,
+                Issue.NEED_ARREARS, Issue.NEED_CREDITS, Issue.NEED_PRIOR_ROUNDING) }
+        }
     }
 }
 

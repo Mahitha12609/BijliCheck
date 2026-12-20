@@ -21,6 +21,7 @@ import bijlicheck.billing.xray.Language
 import bijlicheck.vision.bill.BillField
 import bijlicheck.vision.bill.Utility
 import bijlicheck.vision.bill.readBillPage
+import bijlicheck.vision.text.readBillText
 import bijlicheck.vision.camera.CaptureStore
 import bijlicheck.vision.camera.Mode
 import bijlicheck.vision.camera.bringIn
@@ -288,6 +289,30 @@ class VisionOnPhoneTest {
             assertThrows(IOException::class.java) { runBlocking { bringIn(context, Uri.fromFile(file), mode, store) } }
             // Nothing half copied is left behind.
             assertTrue(File(context.cacheDir, "gallery-test").walk().none { it.isFile })
+        }
+    }
+
+    @Test
+    fun longReceiptPreservesTheOriginalAndReadsAcrossStrips() = temporary("thermal.jpg") { file ->
+        photo(file, 860, 6200) { canvas, paint ->
+            paint.textSize = 38f
+            canvas.drawText("TGSPDCL", 80f, 100f, paint)
+            canvas.drawText("Contracted Load 2.00 kW", 40f, 900f, paint)
+            canvas.drawText("Date    Sts    Rdg(KWH)", 260f, 2610f, paint)
+            canvas.drawText("Present   03/02/26  01   4185", 40f, 2700f, paint)
+            canvas.drawText("Previous  03/01/26  01   4130", 40f, 2770f, paint)
+            canvas.drawText("Units: 55   Days: 31", 40f, 2840f, paint)
+            canvas.drawText("Total Due 240.00", 40f, 6120f, paint)
+        }
+        temporaryStore { store ->
+            val shot = runBlocking { bringIn(context, Uri.fromFile(file), Mode.BILL, store) }
+            val copied = File(shot.path)
+            val parsed = runBlocking { readBillPage(readBillText(copied)) }
+            assertTrue(file.readBytes().contentEquals(copied.readBytes()))
+            assertEquals(Utility.TGSPDCL, parsed.utility)
+            assertEquals("4185", parsed.values[BillField.CLOSING])
+            assertEquals("4130", parsed.values[BillField.OPENING])
+            assertEquals("240.00", parsed.values[BillField.PAYABLE])
         }
     }
 

@@ -89,7 +89,7 @@ class TruthTestTest {
             val actual = label * (volts / 230) * (volts / 230) * random.nextDouble(0.90, 1.05)
             val metered = (actual + background) * random.nextDouble(0.98, 1.02)
             // The first film catches the background as whole blinks only.
-            val still = PulseCount((background * 60 * imp / 3_600_000).toInt(), Timing.UNSURE, 60.0)
+            val still = PulseCount((background * 60 * imp / 3_600_000).toInt(), Timing.STEADY, 60.0)
             val count = blinks(metered, imp)
             if (count.pulses < 4) return@repeat
             val shown = if (random.nextBoolean()) "" else "%.0f".format(volts)
@@ -101,8 +101,9 @@ class TruthTestTest {
     @Test
     fun looksAtTheEverythingOffFilm() {
         assertEquals(Off.QUIET, checkOff(quiet))
-        assertEquals(Off.QUIET, checkOff(PulseCount(1, Timing.UNSURE, 60.0)))
-        assertEquals(Off.BLINKING, checkOff(PulseCount(2, Timing.UNSURE, 60.0)))
+        assertEquals(Off.UNREADABLE, checkOff(PulseCount(1, Timing.UNSURE, 60.0)))
+        assertEquals(Off.UNREADABLE, checkOff(PulseCount(2, Timing.UNSURE, 60.0)))
+        assertNull(judge(entry(1600.0, off = PulseCount(2, Timing.UNSURE, 60.0))))
         assertEquals(Off.TOO_SHORT, checkOff(PulseCount(0, Timing.NONE, 12.0)))
         assertEquals(Off.UNREADABLE, checkOff(null))
         assertEquals(18.75, mostPower(quiet, 3200), 0.01)
@@ -166,5 +167,9 @@ class TruthTestTest {
         assertEquals("QUIET", record.getProperty("off.result"))
         assertEquals("25.5", record.getProperty("place.latitude"))
         assertNull(testRecord(entry(1300.0).copy(load = null), null).getProperty("load.watts"))
+    }
+
+    @Test fun contradictoryPulseMetadataCannotConfirmBlinking() {
+        assertEquals(Off.UNREADABLE, checkOff(PulseCount(3, Timing.NONE, 60.0)))
     }
 }

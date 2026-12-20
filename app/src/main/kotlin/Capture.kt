@@ -14,7 +14,9 @@ enum class Mode(val prefix: String, val extension: String) {
     PHOTO("meter", "jpg"),
     BILL("bill", "jpg"),
     APPLIANCE("appliance", "jpg"),
-    LED("led", "mp4")
+    LED("led", "mp4"),
+    /** Not a capture mode — navigates to the guided investigation flow. */
+    INVESTIGATE("investigate", "jpg")
 }
 
 /** A meter as the user confirmed it from its photo. */
@@ -68,6 +70,17 @@ class CaptureStore(private val pending: File, private val saved: File) {
             notes.delete()
             throw e
         }
+    }
+
+    /** Removes every pending and kept capture, test and record. Returns how many files went. */
+    fun wipe(): Int {
+        var removed = 0
+        for (folder in listOf(pending, saved)) {
+            for (file in folder.listFiles().orEmpty()) {
+                if (file.exists()) removed += if (file.deleteRecursively()) 1 else 0
+            }
+        }
+        return removed
     }
 
     /** The meter the user photographed last, if they confirmed its pulse rate. */

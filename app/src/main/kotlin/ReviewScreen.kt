@@ -256,8 +256,8 @@ internal fun Actions(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
-        TextButton(back, onBack)
-        BlockButton(keep, onKeep, enabled = enabled)
+        TextButton(back, onBack, Modifier.weight(0.8f))
+        BlockButton(keep, onKeep, Modifier.weight(1.2f), enabled = enabled)
     }
 }
 
@@ -381,8 +381,8 @@ internal fun BlinkCheck(
 @Composable
 internal fun Fact(name: String, value: String, large: Boolean = false) {
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        BasicText(name, style = Look.Body)
-        BasicText(value, style = if (large) Look.Digits.copy(fontSize = 34.sp) else Look.Digits)
+        BasicText(name, Modifier.weight(1f).padding(end = 8.dp), Look.Body)
+        BasicText(value, Modifier.weight(1f, fill = false), style = if (large) Look.Digits.copy(fontSize = 34.sp) else Look.Digits)
     }
     Rule()
 }

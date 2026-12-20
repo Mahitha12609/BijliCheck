@@ -37,6 +37,7 @@ import bijlicheck.vision.records.HomeUsage
 import bijlicheck.vision.records.MeterReading
 import bijlicheck.vision.records.SavedBill
 import bijlicheck.vision.records.SavedLetter
+import bijlicheck.vision.records.ReplacementRecord
 import bijlicheck.vision.records.SavedRecords
 import bijlicheck.vision.records.SavedTest
 import bijlicheck.vision.records.Savings
@@ -51,6 +52,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
+import bijlicheck.vision.records.CopilotScreen
 import java.time.format.DateTimeFormatter
 
 /** Everything saved on the phone that these screens use. */
@@ -59,20 +61,29 @@ data class Saved(
     val bills: List<SavedBill> = emptyList(),
     val tests: List<SavedTest> = emptyList(),
     val letters: List<SavedLetter> = emptyList(),
-    val appliances: List<HomeAppliance> = emptyList()
+    val appliances: List<HomeAppliance> = emptyList(),
+    val manual: List<MeterReading> = emptyList(),
+    val replacements: List<ReplacementRecord> = emptyList()
 )
 
-private enum class Screen { LIST, USAGE, SAVINGS, LETTER }
+internal enum class Screen { LIST, USAGE, SAVINGS, LETTER }
 
 @Composable
-fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> Unit) {
-    var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+internal fun Records(
+    store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Unit,
+    initial: Screen = Screen.LIST, onInvestigate: () -> Unit = {}
+) {
+    val records = store.records
+    var screen by rememberSaveable { mutableStateOf(initial) }
     var letter by rememberSaveable { mutableStateOf<String?>(null) }
+    var replacing by rememberSaveable { mutableStateOf(false) }
+    var prepaid by rememberSaveable { mutableStateOf(false) }
+    var copilot by rememberSaveable { mutableStateOf(false) }
     var changes by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf<Saved?>(null) }
     LaunchedEffect(changes) {
         saved = withContext(Dispatchers.IO) {
-            Saved(records.readings(), records.bills(), records.tests(), records.letters(), records.appliances())
+            Saved(records.readings(), records.bills(), records.tests(), records.letters(), records.appliances(), records.manualReadings(), records.replacements())
         }
     }
     fun change(action: () -> Unit) {
@@ -83,17 +94,32 @@ fun Records(records: SavedRecords, tabs: @Composable () -> Unit, say: (Int) -> U
             say(R.string.error_capture)
         }
     }
+    if (replacing) {
+        ReplacementEntry(store, say) { replacing = false }
+        return
+    }
+    if (prepaid) {
+        PrepaidEntry(store, say) { prepaid = false }
+        return
+    }
+    if (copilot) {
+        CopilotScreen(records, say) { copilot = false }
+        return
+    }
     BackHandler(screen != Screen.LIST) { screen = Screen.LIST }
 
     val now = remember(changes) { Instant.now() }
     val all = saved ?: return Page({}, { Tabs(tabs) }) {}
     val bill = all.bills.firstOrNull()?.entry
     when (screen) {
-        Screen.LIST -> RecordList(all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }) {
+        Screen.LIST -> RecordList(
+            all, now, tabs, { screen = Screen.USAGE }, { screen = Screen.SAVINGS }, onInvestigate,
+            { replacing = true }, { prepaid = true }, { copilot = true }
+        ) {
             letter = it
             screen = Screen.LETTER
         }
-        Screen.USAGE -> UsagePage(remember(all) { homeUsage(all.readings, bill, now) }, { screen = Screen.LIST }) { reading ->
+        Screen.USAGE -> UsagePage(remember(all) { homeUsage(all.readings, bill, now) }, { screen = Screen.LIST }, { replacing = true }) { reading ->
             change { records.leaveOut(reading.id, !reading.leftOut) }
         }
         Screen.SAVINGS -> SavingsPage(
@@ -111,15 +137,38 @@ internal fun Tabs(tabs: @Composable () -> Unit) {
 
 @Composable
 internal fun RecordList(
-    all: Saved, now: Instant, tabs: @Composable () -> Unit, onUsage: () -> Unit, onSavings: () -> Unit, onLetter: (String?) -> Unit
+    all: Saved, now: Instant, tabs: @Composable () -> Unit, onUsage: () -> Unit, onSavings: () -> Unit, onInvestigate: () -> Unit,
+    onReplacement: () -> Unit, onPrepaid: () -> Unit, onCopilot: () -> Unit, onLetter: (String?) -> Unit
 ) {
     Page({}, { Tabs(tabs) }) {
         BasicText(stringResource(R.string.records_title), style = Look.Title)
         BasicText(stringResource(R.string.records_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
         Rule()
+        LinkRow(stringResource(R.string.inv_records_link), stringResource(R.string.inv_records_desc), onInvestigate)
         LinkRow(stringResource(R.string.usage_title), stringResource(R.string.usage_about), onUsage)
         LinkRow(stringResource(R.string.savings_title), stringResource(R.string.savings_about), onSavings)
         LinkRow(stringResource(R.string.letter_title), stringResource(R.string.letter_about)) { onLetter(null) }
+        LinkRow(stringResource(R.string.replacement_link), stringResource(R.string.replacement_about), onReplacement)
+        LinkRow(stringResource(R.string.prepaid_link), stringResource(R.string.prepaid_about), onPrepaid)
+        LinkRow(stringResource(R.string.copilot_link), stringResource(R.string.copilot_about), onCopilot)
+        if (all.replacements.isEmpty()) Hint(stringResource(R.string.replacement_none)) else {
+            Heading(R.string.replacement_heading)
+            for (r in all.replacements) {
+                BasicText(
+                    stringResource(R.string.replacement_line, showDate(r.at.indiaDate()), r.oldSerial ?: "—", r.newSerial ?: "—"),
+                    Modifier.padding(vertical = 6.dp), Look.Body
+                )
+                Fact(stringResource(R.string.replacement_readings), "${r.oldReading ?: "—"} → ${r.newReading ?: "—"}")
+                if (r.informed != true) Hint(stringResource(R.string.replacement_uninformed))
+            }
+        }
+        if (all.manual.isNotEmpty()) {
+            Heading(R.string.typed)
+            Hint(stringResource(R.string.manual_history))
+            for (reading in all.manual.sortedByDescending { it.at }) {
+                Fact("${reading.serial} · ${shortDate(reading.at.indiaDate())}", "${reading.kwh} kWh")
+            }
+        }
         if (all.letters.isEmpty()) return@Page
         Heading(R.string.letters_heading)
         for (letter in all.letters) {
@@ -162,7 +211,7 @@ private fun shortDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0]))
 
 @Composable
-internal fun UsagePage(usage: HomeUsage, onBack: () -> Unit, onLeaveOut: (MeterReading) -> Unit) {
+internal fun UsagePage(usage: HomeUsage, onBack: () -> Unit, onReplacement: () -> Unit, onLeaveOut: (MeterReading) -> Unit) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     Page({ Row(Modifier.padding(20.dp, 12.dp)) { TextButton(stringResource(R.string.back), onBack) } }) {
         BasicText(stringResource(R.string.usage_title), style = Look.Title)
@@ -211,6 +260,7 @@ internal fun UsagePage(usage: HomeUsage, onBack: () -> Unit, onLeaveOut: (MeterR
         if (usage.rows.isEmpty()) return@Page
         Heading(R.string.photos_heading)
         BasicText(stringResource(R.string.photos_note), Modifier.padding(vertical = 8.dp), Look.Note)
+        TextButton(stringResource(R.string.replacement_link), onReplacement)
         Rule()
         for (row in usage.rows) {
             val reading = row.reading

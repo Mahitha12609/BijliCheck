@@ -45,6 +45,7 @@ class BillTest {
     )
     private val read = mapOf(
         BillField.METER to "07612345678", BillField.LOAD to "2", BillField.FROM to "01-09-2026", BillField.TO to "01-10-2026",
+        BillField.DUE to "20-10-2026",
         BillField.CLOSING to "1150", BillField.OPENING to "1000", BillField.MULTIPLIER to "1.00", BillField.UNITS to "150",
         BillField.FIXED to "130.00", BillField.ENERGY to "936.00", BillField.WHEELING to "240.00",
         BillField.TAXES to "208.96", BillField.ARREARS to "0.00", BillField.PAYABLE to "1510.00"
@@ -166,7 +167,7 @@ class BillTest {
         val result = check(up)
         assertEquals(emptyList<Line>(), result.wrong)
         assertEquals(listOf<Any>(Charge.ENERGY), result.ask.checks())
-        assertTrue(Charge.FIXED in result.right.checks())
+        assertTrue(Charge.FIXED in result.unchecked.checks())
     }
 
     /** Laid out like the narrow printed bills of Andhra Pradesh, with the recogniser's usual slips. */
@@ -203,6 +204,7 @@ class BillTest {
     private val andhra = mapOf(
         BillField.METER to "6512345", BillField.LOAD to "2.0", BillField.MULTIPLIER to "1.0",
         BillField.CLOSING to "5210", BillField.OPENING to "5000", BillField.TO to "08-09-2026", BillField.FROM to "08-08-2026",
+        BillField.DUE to "22-09-2026",
         BillField.UNITS to "210", BillField.ENERGY to "1047.00", BillField.FIXED to "20.00", BillField.CUSTOMER to "50.00",
         BillField.TAXES to "12.60", BillField.FUEL to "69.50", BillField.CREDITS to "120.00", BillField.ROUNDING to "-0.10",
         BillField.ARREARS to "-1.25", BillField.PAYABLE to "1077.75"
@@ -228,8 +230,9 @@ class BillTest {
         assertTrue(andhraEntry.ready)
         val result = check(andhraEntry)
         assertEquals(emptyList<Line>(), result.wrong + result.ask)
-        assertTrue(result.right.checks().containsAll(
-            listOf(Charge.ENERGY_LESS_SUBSIDY, Charge.FIXED, Charge.CUSTOMER, Check.BILLED_UNITS, Check.BILL_SUM)
+        assertTrue(result.right.checks().containsAll(listOf(Check.BILLED_UNITS, Check.BILL_SUM)))
+        assertTrue(result.unchecked.checks().containsAll(
+            listOf(Charge.ENERGY_LESS_SUBSIDY, Charge.FIXED, Charge.CUSTOMER)
         ))
         // The rates are not confirmed, so a difference is only a question.
         val high = check(andhraEntry.with(BillField.ENERGY to "1147.00", BillField.PAYABLE to "1177.75"))

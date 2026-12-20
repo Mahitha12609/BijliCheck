@@ -54,6 +54,29 @@ data class Restoration(val observedAt: Instant, val restoredAt: Instant? = null,
 object Rights {
     const val VERSION = "domestic-2026-12-18"
 
+    /** Prepaid cutoff from user-entered records. UP: no cut within the 3-day grace after the
+     * balance reaches zero, and none on Sundays or public holidays. Other areas: guidance
+     * until their state rules are added. A null answer means that fact was not recorded. */
+    fun cutCheck(licensee: Licensee?, cutAt: Instant, zeroBalanceSince: LocalDate?,
+                 holiday: (LocalDate) -> Boolean? = { null }): Finding {
+        val inUp = licensee in setOf(Licensee.DVVNL, Licensee.MVVNL, Licensee.PVVNL, Licensee.PuVVNL, Licensee.KESCO)
+        if (!inUp) return Finding("prepaid-cut", "UP-SOP 16.11.1", Status.GUIDANCE,
+            "Prepaid cutoff rules for this area are not added yet.")
+        val day = cutAt.day()
+        val isHoliday = holiday(day)
+        val graceDays = zeroBalanceSince?.let { ChronoUnit.DAYS.between(it, day) }
+        val withinGrace = graceDays?.let { it <= 3 }
+        val violated = day.dayOfWeek == DayOfWeek.SUNDAY || isHoliday == true || withinGrace == true
+        val status = when {
+            violated -> Status.POSSIBLE_VIOLATION
+            withinGrace == null || isHoliday == null -> Status.UNABLE_TO_VERIFY
+            else -> Status.NO_ISSUE_FOUND
+        }
+        return Finding("prepaid-cut", "UP-SOP 16.11.1", status,
+            "Cut on $day: days since zero balance ${graceDays ?: "not recorded"} (3-day grace), " +
+                "holiday ${isHoliday ?: "not recorded"}.")
+    }
+
     fun check(event: Event, bill: BillEvidence = BillEvidence(), balanceAtCut: BigDecimal? = null,
               restoration: Restoration? = null, holiday: (LocalDate) -> Boolean? = { null }): Report {
         val out = mutableListOf<Finding>()

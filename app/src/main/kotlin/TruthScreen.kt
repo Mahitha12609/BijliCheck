@@ -38,6 +38,7 @@ import bijlicheck.app.R
 import bijlicheck.app.Rule
 import bijlicheck.app.TextButton
 import bijlicheck.vision.bill.showDate
+import bijlicheck.vision.records.SavedRecords
 import bijlicheck.vision.text.openPhoto
 import bijlicheck.vision.text.readText
 import bijlicheck.vision.truth.ApplianceLabel
@@ -61,7 +62,7 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
-private enum class Step { START, FILM_OFF, CHECK_OFF, APPLIANCE, LABEL, FILM_LOAD, CHECK_LOAD, RESULT }
+private enum class Step { START, FILM_OFF, CHECK_OFF, APPLIANCE, LABEL, FILM_LOAD, CHECK_LOAD, RESULT, CREEP_FILM, CREEP_CHECK, CREEP2_FILM, CREEP2_CHECK }
 
 /** Films the meter light with everything off, then with one known appliance, and compares the two. */
 @Composable
@@ -69,6 +70,8 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
     var step by rememberSaveable { mutableStateOf(Step.START) }
     var entry by rememberSaveable { mutableStateOf(TestEntry()) }
     var place by rememberSaveable { mutableStateOf<Place?>(null) }
+    var creep by rememberSaveable { mutableStateOf<Take?>(null) }
+    var creep2 by rememberSaveable { mutableStateOf<Take?>(null) }
 
     LaunchedEffect(Unit) {
         val meter = withContext(Dispatchers.IO) { store.lastMeter() } ?: return@LaunchedEffect
@@ -92,13 +95,41 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
             say(R.string.error_capture)
         }
     }
+    fun saveCreep() {
+        val taken = creep2 ?: creep ?: return
+        val saveEntry = TestEntry(entry.serial, entry.pulses, off = taken, mainSwitch = creep2 != null)
+        try {
+            store.keepTest(
+                listOfNotNull(creep?.video, creep2?.video).map(::File),
+                testRecord(saveEntry, place), testTime(saveEntry)
+            )
+            say(R.string.saved)
+            creep = null
+            creep2 = null
+            place = null
+            step = Step.START
+        } catch (_: IOException) {
+            say(R.string.error_capture)
+        }
+    }
     fun back() {
         when (step) {
-            Step.START, Step.FILM_OFF -> step = Step.START
+            Step.START, Step.FILM_OFF, Step.CREEP_FILM -> step = Step.START
             Step.CHECK_OFF -> {
                 entry.off?.let { File(it.video).delete() }
                 entry = entry.copy(off = null)
                 step = Step.FILM_OFF
+            }
+            Step.CREEP_CHECK -> {
+                creep?.let { File(it.video).delete() }
+                creep = null
+                step = Step.CREEP_FILM
+            }
+            Step.CREEP2_FILM -> step = Step.CREEP_CHECK
+            Step.CREEP2_CHECK -> {
+                creep2?.let { File(it.video).delete() }
+                creep2 = null
+                step = Step.CREEP2_FILM
             }
             Step.APPLIANCE -> step = Step.CHECK_OFF
             Step.LABEL, Step.FILM_LOAD, Step.RESULT -> step = Step.APPLIANCE
@@ -108,7 +139,7 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
     BackHandler(step != Step.START, ::back)
 
     when (step) {
-        Step.START -> TestStart(entry, { entry = it }, tabs) { step = Step.FILM_OFF }
+        Step.START -> TestStart(entry, { entry = it }, tabs, { step = Step.FILM_OFF }, { step = Step.CREEP_FILM })
 
         Step.FILM_OFF -> Viewfinder(Mode.LED, R.string.hint_led, { StepName(R.string.step_off) }, store, {
             entry = entry.copy(off = Take(it.path, null, it.gallery, it.at))
@@ -164,8 +195,113 @@ fun TruthTest(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> U
             }
         }
 
-        Step.RESULT -> TestOutcome(entry, place, { place = it }, ::back, ::save)
+        Step.RESULT -> TestOutcome(entry, place, { place = it }, ::back, ::save, store.records)
+
+        // Creep test, two stages: main switch ON first, then OFF if the meter still blinks.
+        Step.CREEP_FILM -> Viewfinder(Mode.LED, R.string.creep_hint_on, { StepName(R.string.creep_title) }, store, {
+            creep = Take(it.path, null, it.gallery, it.at)
+            step = Step.CREEP_CHECK
+        }, say, maxSeconds = 120)
+
+        Step.CREEP_CHECK -> creep?.let { taken ->
+            VideoReview(File(taken.video), taken.gallery, taken.count, { creep = creep?.copy(count = it) }) { counting, video ->
+                CreepCheck(counting, taken, { creep = creep?.copy(day = it) }, ::back, ::saveCreep, {
+                    creep = null
+                    creep2 = null
+                    place = null
+                    step = Step.START
+                }, false, { step = Step.CREEP2_FILM }, place, { place = it }, entry.impPerKwh, video)
+            }
+        }
+
+        // Second stage: the main switch is off now; any blink is the meter itself.
+        Step.CREEP2_FILM -> Viewfinder(Mode.LED, R.string.creep_hint_off, { StepName(R.string.creep_title_off) }, store, {
+            creep2 = Take(it.path, null, it.gallery, it.at)
+            step = Step.CREEP2_CHECK
+        }, say, maxSeconds = 120)
+
+        Step.CREEP2_CHECK -> creep2?.let { taken ->
+            VideoReview(File(taken.video), taken.gallery, taken.count, { creep2 = creep2?.copy(count = it) }) { counting, video ->
+                CreepCheck(counting, taken, { creep2 = creep2?.copy(day = it) }, ::back, ::saveCreep, {
+                    creep = null
+                    creep2 = null
+                    place = null
+                    step = Step.START
+                }, true, {}, place, { place = it }, entry.impPerKwh, video)
+            }
+        }
     }
+}
+
+/** The result of one creep stage. Stage 1: main switch ON, blinks mean power is still flowing.
+ *  Stage 2: main switch OFF, any blink is the meter itself. */
+@Composable
+private fun CreepCheck(
+    counting: Counting,
+    take: Take,
+    onDay: (String) -> Unit,
+    onRetake: () -> Unit,
+    onSave: () -> Unit,
+    onDone: () -> Unit,
+    stageTwo: Boolean,
+    onStageTwo: () -> Unit,
+    place: Place?,
+    onPlace: (Place) -> Unit,
+    impPerKwh: Int?,
+    video: @Composable () -> Unit
+) {
+    val off = if (counting.done) checkOff(counting.count) else null
+    val undated = take.undated
+    val quiet = off == Off.QUIET
+    val blinking = off == Off.BLINKING
+    val title = when {
+        off == null -> R.string.counting_title
+        off == Off.UNREADABLE -> R.string.count_failed_title
+        off == Off.TOO_SHORT -> R.string.short_title
+        off == Off.SHAKY -> R.string.shaky_title
+        quiet && stageTwo -> R.string.creep2_quiet_title
+        blinking && stageTwo -> R.string.creep2_blinking_title
+        blinking -> R.string.creep1_blinking_title
+        else -> R.string.creep_quiet_title
+    }
+    val note = when {
+        off == null -> stringResource(R.string.counting_note)
+        off == Off.UNREADABLE -> stringResource(R.string.count_failed_note)
+        off == Off.TOO_SHORT -> stringResource(R.string.off_short_note)
+        off == Off.SHAKY -> stringResource(R.string.shaky_note)
+        quiet && stageTwo -> stringResource(R.string.creep2_quiet_note)
+        blinking && stageTwo -> stringResource(R.string.creep2_blinking_note)
+        blinking -> stringResource(R.string.creep1_blinking_note)
+        else -> stringResource(
+            R.string.creep_quiet_note, if (counting.count != null && impPerKwh != null) mostPower(counting.count, impPerKwh).roundToInt() else 0
+        )
+    }
+    val primary = when {
+        quiet -> stringResource(R.string.creep_done)
+        blinking && !stageTwo -> stringResource(R.string.creep_stage_two)
+        blinking -> stringResource(R.string.creep_save)
+        else -> stringResource(R.string.creep_retest)
+    }
+    val primaryAction: () -> Unit = when {
+        quiet -> onDone
+        blinking && !stageTwo -> onStageTwo
+        blinking -> onSave
+        else -> onRetake
+    }
+    BlinkCheck(
+        counting, title, note, blinking, primary,
+        // Quiet or a blink that is clear means a conclusion; everything unclear films again.
+        (quiet || blinking) && !undated && counting.done,
+        primaryAction, onRetake, take.gallery,
+        extra = {
+            FilmDay(take, onDay)
+            if (blinking) {
+                PlaceLine(place, onPlace)
+                if (!stageTwo) TextButton(stringResource(R.string.creep_save), onSave)
+            }
+        },
+        video = video
+    )
 }
 
 @Composable
@@ -220,7 +356,9 @@ private fun PulseRate(entry: TestEntry, tried: Boolean, onChange: (TestEntry) ->
 }
 
 @Composable
-internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @Composable () -> Unit, onStart: () -> Unit) {
+internal fun TestStart(
+    entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @Composable () -> Unit, onStart: () -> Unit, onCreep: () -> Unit
+) {
     var tried by rememberSaveable { mutableStateOf(false) }
     Page(
         top = { Tabs(tabs) },
@@ -235,6 +373,10 @@ internal fun TestStart(entry: TestEntry, onChange: (TestEntry) -> Unit, tabs: @C
     ) {
         BasicText(stringResource(R.string.test_title), style = Look.Title)
         BasicText(stringResource(R.string.test_note), Modifier.padding(top = 4.dp, bottom = 16.dp), Look.Body)
+        Rule()
+        // The quick creep test needs nothing but the light and the main switch.
+        BlockButton(stringResource(R.string.creep_option), onCreep, Modifier.fillMaxWidth())
+        BasicText(stringResource(R.string.creep_note), Modifier.padding(top = 10.dp, bottom = 4.dp), Look.Note)
         Rule()
         PulseRate(entry, tried, onChange)
         if (entry.serial != null) {
@@ -345,17 +487,19 @@ internal fun ApplianceForm(
 }
 
 @Composable
-internal fun TestOutcome(entry: TestEntry, place: Place?, onPlace: (Place) -> Unit, onBack: () -> Unit, onSave: () -> Unit) {
+internal fun TestOutcome(
+    entry: TestEntry, place: Place?, onPlace: (Place) -> Unit, onBack: () -> Unit, onSave: () -> Unit, records: SavedRecords
+) {
     val result = remember(entry) { judge(entry) }
+    var requested by rememberSaveable { mutableStateOf(false) }
     Page(bottom = {
         Actions(stringResource(R.string.save_test), result != null, onBack, stringResource(R.string.change_details), onSave)
     }) {
         if (result == null) return@Page
         val (title, note) = when (result.verdict) {
-            Verdict.NORMAL -> R.string.normal_title to R.string.normal_note
-            Verdict.SLIGHTLY_HIGH -> R.string.slightly_high_title to R.string.slightly_note
-            Verdict.SLIGHTLY_LOW -> R.string.slightly_low_title to R.string.slightly_note
-            Verdict.HIGH -> R.string.high_title to R.string.high_note
+            Verdict.NORMAL -> R.string.q2_accurate_title to R.string.q2_accurate_note
+            Verdict.SLIGHTLY_HIGH, Verdict.SLIGHTLY_LOW -> R.string.q2_retest_title to R.string.q2_retest_note
+            Verdict.HIGH -> R.string.q2_fast_title to R.string.q2_fast_note
             Verdict.LOW -> R.string.low_title to R.string.low_note
         }
         BasicText(
@@ -374,6 +518,27 @@ internal fun TestOutcome(entry: TestEntry, place: Place?, onPlace: (Place) -> Un
             Modifier.padding(top = 10.dp, bottom = 12.dp), Look.Note
         )
         PlaceLine(place, onPlace)
+        if (result.verdict == Verdict.HIGH) {
+            Rule()
+            if (requested) Hint(stringResource(R.string.request_letter_saved))
+            else {
+                val subject = stringResource(R.string.q2_request_subject)
+                val body = stringResource(
+                    R.string.q2_request_text,
+                    entry.serial ?: stringResource(R.string.meter_number),
+                    "${result.metered}",
+                    entry.power?.let(::showRange) ?: "…"
+                )
+                TextButton(stringResource(R.string.q2_request), {
+                    try {
+                        records.keepLetter(subject, body, body.replace("\n", "<br>"))
+                        requested = true
+                    } catch (_: IOException) {
+                        // Saving failed; the user can still save the test itself.
+                    }
+                })
+            }
+        }
         Hint(stringResource(R.string.not_official))
     }
 }

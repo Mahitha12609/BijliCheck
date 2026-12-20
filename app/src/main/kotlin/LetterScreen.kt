@@ -91,7 +91,7 @@ data class LetterEntry(
     val writtenFor: String? = null
 ) : Serializable {
     val language get() = if (hindi) Language.HINDI else Language.ENGLISH
-    fun includes(proof: Proof) = (proof.file in changed) == proof.personal
+    fun includes(proof: Proof) = proof.file in changed
     val ready get() = recipient.isNotBlank() && subject.isNotBlank() && text.isNotBlank()
 }
 
@@ -106,7 +106,7 @@ internal fun Letters(records: SavedRecords, all: Saved, id: String?, onChanged: 
     var entry by rememberSaveable { mutableStateOf(LetterEntry(hindi, all.bills.firstOrNull()?.id)) }
     val bill = all.bills.find { it.id == entry.bill }
     val found = remember(all, entry.bill, entry.hindi) { points(bill, all.readings, all.tests, entry.language) }
-    val ticked = entry.points ?: found.indices.filter { found[it].strong }.toSet()
+    val ticked = entry.points.orEmpty()
     val chosen = found.filterIndexed { n, _ -> n in ticked }
     val proofs = chosen.flatMap { it.proofs }.distinctBy { it.file }.filter { records.file(it.file).exists() }
 
@@ -235,7 +235,7 @@ internal fun ChoosePoints(
         Rule()
         if (bills.size > 1) {
             Choice(R.string.which_bill, bills.map { it.id to it.entry.text[BillField.TO].orEmpty() }, entry.bill, false) {
-                onChange(entry.copy(bill = it, points = null))
+                onChange(entry.copy(bill = it, points = null, changed = emptySet()))
             }
         }
         if (found.isEmpty()) return@Page

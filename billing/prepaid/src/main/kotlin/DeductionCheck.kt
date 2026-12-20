@@ -14,6 +14,14 @@ data class DeductionCheck(
     val alert: Alert? = null
 )
 
+/** Outside the tolerance the state becomes DIFFERENCE and an alert is raised. */
+fun DeductionCheck.significant(percent: BigDecimal = BigDecimal("10")): Boolean {
+    val expected = expected ?: return false
+    if (expected.signum() == 0) return observed.signum() > 0
+    val margin = expected.abs().multiply(percent).divide(100.toBigDecimal())
+    return state == State.DIFFERENCE && difference != null && difference.abs() > margin
+}
+
 private fun Audit.compareCharges(
     observed: BigDecimal, expected: BigDecimal?, key: String, calculation: Tariff? = null
 ): DeductionCheck {

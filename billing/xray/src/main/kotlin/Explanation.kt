@@ -44,6 +44,7 @@ fun Finding.title(language: Language): String {
             Issue.NEED_PRIOR_ROUNDING -> t("Confirm previous rounding.", "पिछली राउंडिंग जाँचें।")
             Issue.CHECK_CATEGORY -> t("Confirm tariff eligibility.", "टैरिफ की पात्रता जाँचें।")
             Issue.CHECK_DISCOUNT_COMBINATION -> t("Check combined rebates.", "संयुक्त छूट जाँचें।")
+            Issue.MD_EXCEEDS_CONTRACTED -> t("Recorded MD exceeds contracted load — verify billing demand.", "रिकॉर्डेड MD अनुबंधित लोड से अधिक है — बिलिंग डिमांड की जाँच करें।")
             Issue.OUTSIDE_SCHEDULE -> t("No tariff for this period.", "इस अवधि की दरें उपलब्ध नहीं हैं।")
             Issue.UNSUPPORTED_LOAD -> t("Load outside supported range.", "इस भार के लिए दरें उपलब्ध नहीं हैं।")
             Issue.INVALID_INPUT, null -> t("Check tariff inputs.", "टैरिफ की जानकारी जाँचें।")
@@ -67,9 +68,31 @@ fun Finding.title(language: Language): String {
             Charge.ARREARS -> t("Previous dues", "पुराना बकाया")
             Charge.CREDITS -> t("Credits", "जमा राशि")
             Charge.PRIOR_ROUNDING -> t("Previous rounding", "पिछली राउंडिंग")
+            Charge.ELECTRICITY_DUTY -> t("Electricity duty", "विद्युत शुल्क")
+            Charge.TRUE_UP -> t("True-up", "ट्रू-अप")
             null -> t("Charge", "शुल्क")
         }
     }
+}
+
+/** User-facing verdict for a charge-line check. */
+val Finding.verdict: String get() = when {
+    status == Status.DIFFERENCE -> "FLAG"
+    status == Status.MATCH -> "PASS"
+    else -> "CANNOT_VERIFY"
+}
+
+/** One-line bilingual verdict with optional maths, e.g. "PASS (50×1.95 + 10×3.10 = 128.50)". */
+fun Finding.verdictLine(language: Language, mathsEn: String? = null, mathsHi: String? = null): String {
+    fun t(en: String, hi: String) = if (language == Language.HINDI) hi else en
+    val v = when {
+        status == Status.DIFFERENCE -> t("FLAG", "फ्लैग")
+        status == Status.MATCH -> t("PASS", "पास")
+        else -> t("CANNOT_VERIFY", "सत्यापित नहीं")
+    }
+    val label = title(language)
+    val maths = if (language == Language.HINDI) (mathsHi ?: mathsEn) else (mathsEn ?: mathsHi)
+    return if (maths != null) "$v ($maths)" else "$v — $label"
 }
 
 fun Finding.explain(language: Language): String {

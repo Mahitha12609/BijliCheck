@@ -11,6 +11,8 @@ import bijlicheck.billing.tariff.MhAccount
 import bijlicheck.billing.tariff.MhCategory
 import bijlicheck.billing.tariff.Payment
 import bijlicheck.billing.tariff.Phase
+import bijlicheck.billing.tariff.TgAccount
+import bijlicheck.billing.tariff.TgCategory
 import bijlicheck.billing.tariff.UpAccount
 import bijlicheck.billing.tariff.UpCategory
 import bijlicheck.billing.tariff.UpLicensee
@@ -22,6 +24,8 @@ import bijlicheck.billing.xray.Evidence
 import bijlicheck.billing.xray.Finding
 import bijlicheck.billing.xray.Meter
 import bijlicheck.billing.xray.Status
+import bijlicheck.billing.xray.TrueUpDetail
+import bijlicheck.vision.records.meterKey
 import java.io.Serializable
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -48,20 +52,21 @@ data class BillEntry(
     /** Filled in, but not in a form that can be used. */
     fun isWrong(field: BillField): Boolean {
         val typed = text[field].orEmpty()
-        if (typed.isBlank() || field == BillField.METER) return false
-        if (field == BillField.FROM || field == BillField.TO) {
+        if (typed.isBlank() || field == BillField.METER || field == BillField.CATEGORY || field == BillField.TRUEUP_FY) return false
+        if (field == BillField.FROM || field == BillField.TO || field == BillField.DUE) {
             val date = date(field) ?: return true
             return field == BillField.TO && date(BillField.FROM)?.let { it >= date } == true
         }
         val number = number(field) ?: return true
         return when (field) {
             BillField.MULTIPLIER, BillField.LOAD -> number.signum() <= 0
-            BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS -> false
+            BillField.PP_TRUE_UP, BillField.ROUNDING, BillField.FUEL, BillField.OTHER, BillField.ARREARS -> false
             else -> number.signum() < 0
         }
     }
 
-    fun isMissing(field: BillField) = field in NEEDED && text[field].isNullOrBlank()
+    fun isMissing(field: BillField) = field in NEEDED && text[field].isNullOrBlank() &&
+        !(utility == Utility.TGSPDCL && field == BillField.LOAD)
 
     val ready: Boolean
         get() = BillField.entries.none { isWrong(it) || isMissing(it) } && utility != null && supply != null &&
@@ -116,7 +121,7 @@ internal fun BillEntry.maharashtraAccount(): MhAccount? {
 
 internal fun BillEntry.upAccount(): UpAccount? {
     val load = number(BillField.LOAD)
-    if (utility == null || utility == Utility.MSEDCL || utility.andhra || load == null) return null
+    if (utility == null || UpLicensee.entries.none { it.name == utility.name } || load == null) return null
     val category = when (supply) {
         Supply.VILLAGE -> UpCategory.RURAL
         Supply.LOW_INCOME -> UpCategory.OTHER_LIFELINE
@@ -139,28 +144,59 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     val units = entry.number(BillField.UNITS)!!
     val payable = entry.number(BillField.PAYABLE)!!
     val charges = CHARGES.mapNotNull { (field, charge) ->
-        entry.number(field)?.let { charge to if (charge == Charge.CREDITS) it.negate() else it }
-    }.toMap().let { printed ->
+        val mapped = when {
+            utility == Utility.TGSPDCL && charge == Charge.TAXES -> Charge.ELECTRICITY_DUTY
+            else -> charge
+        }
+        entry.number(field)?.let { mapped to if (mapped == Charge.CREDITS) it.negate() else it }
+    }.toMap().toMutableMap().apply {
+        entry.number(BillField.PP_TRUE_UP)?.let { amount ->
+            val key = if (utility == Utility.TGSPDCL) Charge.TRUE_UP else Charge.OTHER
+            this[key] = (this[key] ?: BigDecimal.ZERO) + amount
+        }
+    }.let { printed ->
         // Andhra bills print energy at full cost and then a subsidy. The rates are for what is left.
         val subsidy = printed[Charge.CREDITS]
         val energy = printed[Charge.ENERGY]
         if (!utility.andhra || subsidy == null || energy == null) printed else printed - Charge.CREDITS + (Charge.ENERGY to energy + subsidy)
     }
     // Bills are rounded, some to the nearest ten rupees. A small gap with no rounding line is not an error.
+    // Only a printed loss/gain or round-off under one rupee is rounding; anything bigger was read wrong.
     val gap = payable - charges.values.fold(BigDecimal.ZERO, BigDecimal::add)
-    val rounding = entry.number(BillField.ROUNDING)
+    val rounding = entry.number(BillField.ROUNDING)?.takeIf { it.abs() < BigDecimal.ONE }
+        // A rounding line read unusably large still shows one exists; a remainder under a rupee is that line.
+        ?: gap.takeIf { BillField.ROUNDING in entry.text && it.abs() < BigDecimal.ONE }
         ?: BigDecimal.ZERO.takeIf { gap.signum() == 0 || gap.abs() >= BigDecimal.TEN }
+    val trueUp = parseTrueUp(entry.text[BillField.TRUEUP_FY] ?: entry.text[BillField.PP_TRUE_UP])
     // The connection is the user's only one here, so the consumer number is not needed.
     val meter = Meter("home", serial(entry).ifEmpty { "not given" }, "import-kWh")
     fun bill(licensee: String, category: String) = Bill(
         meter, licensee, if (entry.supply == Supply.SHOP) "SHOP" else category, Cycle(from, to, units),
         entry.number(BillField.OPENING), entry.number(BillField.CLOSING), entry.number(BillField.MULTIPLIER),
         if (entry.actualReading == true) Basis.ACTUAL else Basis.ESTIMATED, charges, entry.everyCharge == true,
-        rounding, payable, sourceId, confirmed = true
+        rounding, payable, sourceId, confirmed = true, trueUpDetail = trueUp
     )
     // Taxes, dues and credits printed on the bill are its own claims, so they are not used as evidence.
     val evidence = Evidence(meter, null, emptyList(), BillAmounts())
-    val report = if (utility == Utility.MSEDCL) {
+    val report = if (utility == Utility.TGSPDCL) {
+        val load = entry.number(BillField.LOAD)
+        val md = entry.number(BillField.RECORDED_MD)
+        if (load != null && load.signum() > 0) {
+            val tgCategory = entry.text[BillField.CATEGORY]?.let { cat ->
+                val short = cat.split(" ").firstOrNull()?.uppercase()
+                    ?.replace("1A", "I_A")?.replace("1-B", "I_B_i")?.replace("1B", "I_B_i") ?: ""
+                try { TgCategory.valueOf("LT_$short") } catch (_: IllegalArgumentException) { null }
+            }
+            val categoryName = tgCategory?.name ?: when {
+                units <= 100.toBigDecimal() -> "LT_I_A"
+                units <= 200.toBigDecimal() -> "LT_I_B_i"
+                else -> "LT_I_B_ii"
+            }
+            BillXray.verify(bill(utility.name, categoryName), evidence, TgAccount(load, tgCategory, md))
+        } else {
+            BillXray.verifyWithoutTariff(bill(utility.name, entry.supply!!.name), evidence)
+        }
+    } else if (utility == Utility.MSEDCL) {
         val account = entry.maharashtraAccount()!!
         BillXray.verify(bill("MSEDCL", account.category.name), evidence, account)
     } else if (utility.andhra) {
@@ -188,7 +224,7 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
             finding.status == Status.DIFFERENCE -> wrong.add(line)
             finding.status == Status.MATCH -> right.add(line)
             difference == null -> unchecked.add(line)
-            difference.abs() < PAISA -> right.add(line)
+            difference.abs() < PAISA -> unchecked.add(line)
             else -> ask.add(line)
         }
     }
@@ -197,6 +233,15 @@ fun checkBill(entry: BillEntry, sourceId: String, own: List<OwnReading>): BillRe
     if (from.plusMonths(1) < to) ask.add(Line.Own(Note.LONG_PERIOD, amount = ChronoUnit.DAYS.between(from, to).toBigDecimal()))
     compareWithOwn(entry, from, to, units, own, wrong, ask, right, unchecked)
     return BillResult(wrong, ask, right, unchecked)
+}
+
+/** Parse "FY-xxxx-xx Units N @50P" (P = paise) from a true-up line or TRUEUP_FY field. */
+internal fun parseTrueUp(raw: String?): TrueUpDetail? {
+    if (raw == null) return null
+    val unitsMatch = Regex("""Units\s+(\d+)\s+@(\d+)P""", RegexOption.IGNORE_CASE).find(raw) ?: return null
+    val units = unitsMatch.groupValues[1].toBigDecimalOrNull() ?: return null
+    val rate = unitsMatch.groupValues[2].toBigDecimalOrNull()?.movePointLeft(2) ?: return null
+    return TrueUpDetail(units, rate)
 }
 
 private fun serial(entry: BillEntry) = plainSerial(entry.text[BillField.METER].orEmpty())
@@ -211,7 +256,11 @@ private fun joinFixed(findings: List<Finding>): List<Finding> {
     val observed = sum { it.observed }
     val expected = sum { it.expected }
     val joined = fixed.copy(
-        status = if (observed.compareTo(expected) == 0) Status.MATCH else fixed.status.takeIf { it == Status.REVIEW } ?: Status.DIFFERENCE,
+        status = when {
+            fixed.status == Status.REVIEW -> Status.REVIEW
+            observed.compareTo(expected) == 0 -> Status.MATCH
+            else -> Status.DIFFERENCE
+        },
         observed = observed.toPlainString(), expected = expected.toPlainString(), difference = observed - expected
     )
     return findings.mapNotNull { if (it === fixed) joined else it.takeIf { it !in parts } }
@@ -225,7 +274,7 @@ private fun compareWithOwn(
     entry: BillEntry, from: LocalDate, to: LocalDate, units: BigDecimal, own: List<OwnReading>,
     wrong: MutableList<Line>, ask: MutableList<Line>, right: MutableList<Line>, unchecked: MutableList<Line>
 ) {
-    val readings = own.filter { plainSerial(it.serial) == serial(entry) && serial(entry).isNotEmpty() }
+    val readings = own.filter { entry.meterKey != null && it.serial.meterKey() == entry.meterKey }
     val daily = units.divide(ChronoUnit.DAYS.between(from, to).toBigDecimal(), 3, RoundingMode.UP)
     var compared = false
     for ((field, date) in listOf(BillField.OPENING to from, BillField.CLOSING to to)) {

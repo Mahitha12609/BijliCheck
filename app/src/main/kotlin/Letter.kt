@@ -25,7 +25,7 @@ data class Proof(val file: String, val caption: String, val personal: Boolean = 
 }
 
 /** One thing to raise. [strong] points do not match, the others only need an explanation. */
-data class Point(val text: String, val strong: Boolean, val aboutMeter: Boolean, val proofs: List<Proof>)
+data class Point(val text: String, val strong: Boolean, val aboutMeter: Boolean, val proofs: List<Proof>, val testSerial: String? = null)
 
 /** Everything worth raising about [bill] and the saved meter tests, in a fixed order whatever the [language]. */
 fun points(bill: SavedBill?, readings: List<MeterReading>, tests: List<SavedTest>, language: Language): List<Point> {
@@ -33,7 +33,7 @@ fun points(bill: SavedBill?, readings: List<MeterReading>, tests: List<SavedTest
     fun t(en: String, hi: String) = if (hindi) hi else en
     val found = mutableListOf<Point>()
     if (bill != null) {
-        val result: BillResult = checkBill(bill.entry, "${bill.id}.jpg", ownReadings(readings))
+        val result: BillResult = checkBill(bill.entry, "${bill.id}.jpg", ownReadings(readings.filterNot { it.id.startsWith("typed-") }))
         val paper = Proof("${bill.id}.jpg", t("Electricity bill", "बिजली बिल"), personal = true)
         for ((lines, strong) in listOf(result.wrong to true, result.ask to false)) for (line in lines) {
             val (text, photo) = when (line) {
@@ -45,7 +45,12 @@ fun points(bill: SavedBill?, readings: List<MeterReading>, tests: List<SavedTest
             found.add(Point(text, strong, aboutMeter = false, listOfNotNull(photo, paper)))
         }
     }
+    val standalone = tests.mapNotNull { it.serial.meterKey() }.distinct().singleOrNull()
     for (test in tests) {
+        if (bill != null) {
+            if (!test.belongsTo(bill.entry)) continue
+        } else if (standalone == null || test.serial.meterKey() != standalone) continue
+        if (test.off != Off.QUIET && test.off != Off.BLINKING) continue
         val day = showDate(test.at.indiaDate())
         val meter = t("meter", "मीटर") + test.serial?.let { " $it" }.orEmpty()
         if (test.off == Off.BLINKING && test.mainSwitch) found.add(
@@ -54,8 +59,8 @@ fun points(bill: SavedBill?, readings: List<MeterReading>, tests: List<SavedTest
                     "On $day I turned off my main switch. The test light of $meter still blinked ${test.offPulses} times in ${test.offSeconds} seconds.",
                     "$day को मैंने मेन स्विच बंद किया। फिर भी $meter की लाइट ${test.offSeconds} सेकंड में ${test.offPulses} बार टिमटिमाई।"
                 ),
-                strong = true, aboutMeter = true,
-                listOfNotNull(test.offVideo?.let { Proof(it, t("Video with the main switch off, $day", "मेन स्विच बंद होने का वीडियो, $day")) })
+                strong = true, aboutMeter = true, testSerial = test.serial,
+                proofs = listOfNotNull(test.offVideo?.let { Proof(it, t("Video with the main switch off, $day", "मेन स्विच बंद होने का वीडियो, $day")) })
             )
         )
         if (test.verdict == Verdict.HIGH) found.add(
@@ -66,8 +71,8 @@ fun points(bill: SavedBill?, readings: List<MeterReading>, tests: List<SavedTest
                     "$day को मैंने बाकी सब बंद करके ${test.watts} W का एक उपकरण चलाया। लाइट के हिसाब से $meter ने ${test.metered} W गिना। " +
                         "वोल्टेज और छूट जोड़कर भी ज़्यादा से ज़्यादा ${test.high} W होना चाहिए था।"
                 ),
-                strong = true, aboutMeter = true,
-                listOfNotNull(
+                strong = true, aboutMeter = true, testSerial = test.serial,
+                proofs = listOfNotNull(
                     test.label?.let { Proof(it, t("Appliance label", "उपकरण का लेबल")) },
                     test.offVideo?.let { Proof(it, t("Video with everything off, $day", "सब कुछ बंद होने का वीडियो, $day")) },
                     test.loadVideo?.let { Proof(it, t("Video with the appliance on, $day", "उपकरण चलने का वीडियो, $day")) }
@@ -126,7 +131,8 @@ fun write(chosen: List<Point>, bill: BillEntry?, serial: String?, language: Lang
     val onBill = chosen.any { !it.aboutMeter }
     val onMeter = chosen.any { it.aboutMeter }
     val company = bill?.utility?.name
-    val meter = bill?.text?.get(BillField.METER)?.takeIf { it.isNotBlank() } ?: serial
+    val meter = if (bill != null) bill.text[BillField.METER]?.takeIf { bill.meterKey != null }
+        else chosen.mapNotNull { it.testSerial }.distinct().singleOrNull()
     val body = buildString {
         if (meter != null) appendLine(t("Meter number: $meter", "मीटर नंबर: $meter"))
         if (onBill && bill != null) {

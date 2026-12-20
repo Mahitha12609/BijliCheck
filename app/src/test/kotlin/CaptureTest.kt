@@ -119,6 +119,27 @@ class CaptureTest {
     }
 
     @Test
+    fun wipingEmptiesEveryCaptureAndLeavesStorageUsable() {
+        store.keep(store.newFile(Mode.PHOTO, at).apply { writeText("photo") }, Properties().apply { setProperty("a", "1") })
+        store.keep(store.newFile(Mode.BILL, at.plusSeconds(1)).apply { writeText("bill") }, Properties().apply { setProperty("b", "2") })
+        assertTrue(store.wipe() >= 4)
+        assertTrue(store.records.bills().isEmpty())
+        assertTrue(store.records.readings().isEmpty())
+        assertTrue(store.records.letters().isEmpty())
+        assertTrue(store.records.tests().isEmpty())
+        assertTrue(saved.listFiles().orEmpty().isEmpty())
+        assertEquals(0, store.wipe())
+        // Storage still works after the wipe and nothing is left from before.
+        val freshFile = store.newFile(Mode.PHOTO, at.plusSeconds(2)).apply { writeText("new") }
+        val fresh = store.keep(freshFile, Properties())
+        assertEquals(
+            listOf(freshFile.name, "${freshFile.nameWithoutExtension}.properties"),
+            saved.listFiles().orEmpty().map { it.name }.sorted()
+        )
+        assertEquals("new", fresh.readText())
+    }
+
+    @Test
     fun timeLimitCountsAsCompleteButInterruptionDoesNot() {
         assertTrue(isComplete(Finalize.ERROR_NONE))
         assertTrue(isComplete(Finalize.ERROR_DURATION_LIMIT_REACHED))

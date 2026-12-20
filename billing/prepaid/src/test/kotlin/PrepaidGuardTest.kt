@@ -108,5 +108,7 @@ fun main() {
     recharges()
     forecast()
     integration()
+    smsScan()
+    estimatesAndMismatch()
     println("Prepaid Guard replay, recharge matching, forecasts, text and tariff integration passed.")
 }

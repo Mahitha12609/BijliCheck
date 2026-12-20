@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The evidence PDF is written to the app's own cache, so it is only shared
+     with the one app the user picks in the share sheet. -->
+<paths>
+    <cache-path name="evidence" path="." />
+</paths>

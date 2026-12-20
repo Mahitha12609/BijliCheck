@@ -100,9 +100,11 @@ fun checkOff(count: PulseCount?): Off = when {
     count == null -> Off.UNREADABLE
     count.seconds < OFF_SECONDS -> Off.TOO_SHORT
     count.timing == Timing.SHAKY -> Off.SHAKY
+    count.timing == Timing.UNSURE -> Off.UNREADABLE
     // The minute can start just before a blink that was due anyway, so one alone means nothing.
     count.pulses <= 1 -> Off.QUIET
-    else -> Off.BLINKING
+    count.timing == Timing.STEADY -> Off.BLINKING
+    else -> Off.UNREADABLE
 }
 
 /** The most power that could have been flowing, as the next blink may have been about to come. */
@@ -169,7 +171,7 @@ fun testRecord(entry: TestEntry, place: Place?) = Properties().apply {
         put("$film.from", "gallery")
         put("$film.dateFrom", if (take.filmed != null) "file" else "user")
     }
-    put("method", 1) // Raise this when judge changes its results.
+    put("method", 2) // Raise this when judge changes its results.
     put("serial", entry.serial)
     put("impPerKwh", entry.impPerKwh)
     put("off.video", name(entry.off?.video))
@@ -177,6 +179,7 @@ fun testRecord(entry: TestEntry, place: Place?) = Properties().apply {
     source("off", entry.off)
     entry.off?.count?.let { count ->
         put("off.result", checkOff(count))
+        put("off.timing", count.timing.name)
         put("off.pulses", count.pulses)
         put("off.seconds", count.seconds)
     }

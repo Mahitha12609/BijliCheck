@@ -16,6 +16,8 @@ enum class Basis { ACTUAL, ESTIMATED, AVERAGE, UNKNOWN }
 /** Signed INR components, aggregated by charge. Rebates and credits are negative.
  * A complete breakdown treats omitted components as zero. Include printed rounding separately.
  */
+data class TrueUpDetail(val units: BigDecimal, val rate: BigDecimal)
+
 data class Bill(
     val meter: Meter,
     val licensee: String,
@@ -31,7 +33,8 @@ data class Bill(
     val payable: BigDecimal?,
     val sourceId: String,
     val confirmed: Boolean,
-    val originalExtractedFields: Map<String, String> = emptyMap()
+    val originalExtractedFields: Map<String, String> = emptyMap(),
+    val trueUpDetail: TrueUpDetail? = null
 )
 
 /** Independent account and ledger information. Never fill amounts from the disputed bill. */
@@ -75,6 +78,16 @@ data class Report(
 }
 
 object BillXray {
+    /** Internal consistency only. Neither the printed category nor any rate is independently verified. */
+    fun verifyWithoutTariff(bill: Bill, evidence: Evidence): Report {
+        val report = inspect(bill, evidence, bill.licensee, bill.category) {
+            Tariff.Unsupported(Issue.OUTSIDE_SCHEDULE)
+        }
+        val checks = report.findings.filterNot { it.check == Check.CATEGORY || it.check == Check.LICENSEE }
+        return report.copy(findings = if (checks.any { it.check == Check.TARIFF }) checks else
+            checks + Finding(Check.TARIFF, Status.UNSUPPORTED, issue = Issue.OUTSIDE_SCHEDULE))
+    }
+
     fun verify(bill: Bill, evidence: Evidence, account: UpAccount) =
         inspect(bill, evidence, account.licensee.name, account.category.name) {
             Uppcl.calculate(it, account, evidence.amounts)
@@ -89,6 +102,17 @@ object BillXray {
         inspect(bill, evidence, "MSEDCL", account.category.name) {
             Msedcl.calculate(it, account, evidence.amounts)
         }
+
+    fun verify(bill: Bill, evidence: Evidence, account: TgAccount): Report {
+        val category = account.category?.name ?: when {
+            bill.cycle.kWh <= 100.toBigDecimal() -> "LT_I_A"
+            bill.cycle.kWh <= 200.toBigDecimal() -> "LT_I_B_i"
+            else -> "LT_I_B_ii"
+        }
+        return inspect(bill, evidence, "TGSPDCL", category) {
+            Tgspdcl.calculate(it, account, evidence.amounts)
+        }
+    }
 
     private fun inspect(
         bill: Bill, evidence: Evidence, licensee: String, category: String,
@@ -178,6 +202,16 @@ object BillXray {
                     val observed = bill.charges[charge] ?: if (bill.breakdownComplete) BigDecimal.ZERO else null
                     val target = expected[charge] ?: if (issues.isEmpty()) BigDecimal.ZERO else null
                     if (observed?.signum() == 0 && target?.signum() == 0) continue
+                    if (charge == Charge.TRUE_UP) {
+                        val detail = bill.trueUpDetail
+                        if (detail != null) {
+                            val expectedTrueUp = detail.units * detail.rate
+                            compare(Check.CHARGE, observed, expectedTrueUp, Charge.TRUE_UP)
+                        } else {
+                            checks.add(Finding(Check.CHARGE, Status.REVIEW, observed?.toPlainString(), null, charge = Charge.TRUE_UP))
+                        }
+                        continue
+                    }
                     val provisional = when (charge) {
                         Charge.TAXES, Charge.OTHER, Charge.FUEL, Charge.ARREARS,
                         Charge.CREDITS, Charge.PRIOR_ROUNDING -> false
@@ -188,8 +222,12 @@ object BillXray {
                     compare(Check.CHARGE, observed, target, charge, provisional = provisional)
                 }
                 // The engine returns pre-rounding amounts. Printed rounding is not independently verified.
+                // Include true-up (not independently calculable) in the net comparison when present.
                 val printedNet = bill.printedRounding?.let { bill.payable?.subtract(it) }
-                compare(Check.NET, printedNet, tariff.netBeforeUtilityRounding)
+                val netForCompare = tariff.netBeforeUtilityRounding?.let { net ->
+                    bill.charges[Charge.TRUE_UP]?.let { net + it } ?: net
+                }
+                compare(Check.NET, printedNet, netForCompare)
                 if (bill.printedRounding != null && bill.printedRounding.signum() != 0) {
                     checks.add(Finding(Check.BREAKDOWN, Status.REVIEW))
                 }

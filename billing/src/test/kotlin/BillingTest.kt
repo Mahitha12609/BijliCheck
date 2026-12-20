@@ -2,6 +2,8 @@ package bijlicheck.billing
 
 import org.junit.Test
 import bijlicheck.billing.complaint.main as complaint
+import bijlicheck.billing.prepaid.main as prepaid
+import bijlicheck.billing.rights.main as rights
 import bijlicheck.billing.savings.main as savings
 import bijlicheck.billing.tariff.main as tariff
 import bijlicheck.billing.usage.main as usage
@@ -14,4 +16,6 @@ class BillingTest {
     @Test fun usageTrends() = usage()
     @Test fun savingPlan() = savings()
     @Test fun complaintDraft() = complaint(emptyArray())
+    @Test fun prepaidGuard() = prepaid()
+    @Test fun disconnectionRights() = rights()
 }

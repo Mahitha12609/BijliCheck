@@ -71,5 +71,16 @@ fun main() {
     report(r = post.copy(centralWorkingTime = Duration.ofHours(10))).expect("central-restore",unknown)
     report(up,r = post.copy(upCompleteApplication = paid,upPaymentRealised = true)).expect("state-restore",pass)
     report(up,r = post.copy(upCompleteApplication = paid,upPaymentRealised = null)).expect("state-restore",unknown)
+    // UP prepaid cutoff: grace and holiday rules, guidance for other areas.
+    val cutAt = instant("2026-09-20T10:00")
+    val cutDay = cutAt.atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
+    val noHoliday: (LocalDate) -> Boolean? = { false }
+    check(Rights.cutCheck(Licensee.KESCO, cutAt, cutDay.minusDays(2), noHoliday).status == flag)
+    val mondayCut = instant("2026-09-21T10:00")
+    check(Rights.cutCheck(Licensee.KESCO, mondayCut, cutDay.minusDays(5), noHoliday).status == pass)
+    check(Rights.cutCheck(Licensee.KESCO, mondayCut, null, noHoliday).status == unknown)
+    check(Rights.cutCheck(Licensee.KESCO, cutAt, cutDay.minusDays(2), { true }).status == flag)
+    check(Rights.cutCheck(null, cutAt, cutDay.minusDays(2), noHoliday).status == Status.GUIDANCE)
+    check(Rights.cutCheck(Licensee.MSEDCL, cutAt, null, noHoliday).status == Status.GUIDANCE)
     println("Disconnection rights checks passed for both jurisdictions.")
 }
