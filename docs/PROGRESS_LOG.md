@@ -118,3 +118,16 @@
 - README, FEATURE_AUDIT and OVERNIGHT_REPORT refreshed.
 - Tests: 153 app + 7 billing pass; assembleDebug + assembleRelease OK.
 - Open: user signing, device testing, sample demo.
+
+## 2026-12-20 — 3-question restructure
+- Home: three question cards only + expandable More (voice, save reading, records, usage,
+  appliances, savings, prepaid, replacement audit, sample, settings). No "x of N" titles left.
+- Q1: MeterVsBill rules (today's reading < billed present = WRONG; billed daily >1.5x actual
+  = ASK, never WRONG; photo on reading day ±1 must match exactly; other-meter/old/future
+  readings ignored) + reading-day reminder (bill date +30d, dd-mm-yyyy aware) in BillOutcome.
+- Q2: two-stage creep (main switch ON then OFF: power-still-flowing vs meter-faulty wording)
+  + verdict wording Accurate/Test again/Running fast with official-test request letter saved
+  to Records.
+- Q3: diagnosis ends with top-3 saving tips (EN/HI).
+- Tests: 164 app (16 classes, MeterVsBillTest 11) + 7 billing pass; assembleDebug SUCCESS.
+- Open: sample demo, device testing, release signing.

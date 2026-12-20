@@ -105,6 +105,17 @@
     <string name="meter_agree">आपका मीटर अभी %1$s दिखाता है — बिल से मेल खाता है।</string>
     <string name="meter_diff">आपका मीटर %1$s दिखाता है। बिल के हिसाब से करीब %2$s होना चाहिए। अंतर %3$s यूनिट है।</string>
     <string name="meter_none">अभी मीटर की फ़ोटो नहीं है। तुलना के लिए एक फ़ोटो लें।</string>
+    <!-- Meter vs bill, exact rules -->
+    <string name="meter_ask_title">आपका बिल ज़्यादा लगता है — बिजली कंपनी से पूछें</string>
+    <string name="meter_exact_match">आपका मीटर %1$s दिखाता है, बिल ठीक इसी पर ख़त्म होता है। बिल मीटर से मेल खाता है।</string>
+    <string name="meter_exact_mismatch">आपका मीटर %1$s दिखाता है, पर बिल %2$s पर ख़त्म होता है। संख्या बराबर हो तभी बिल मीटर से मेल खाता है।</string>
+    <string name="meter_wrong_counted">आपका मीटर %1$s दिखाता है, पर बिल %2$s पर ख़त्म होता है। बिल ने वे यूनिट गिन लीं जो आपने अभी इस्तेमाल नहीं कीं।</string>
+    <string name="meter_wrong_general">आपका मीटर %1$s दिखाता है, जो बिल से कम है। बिल ने वे यूनिट गिन लीं जो आपने अभी इस्तेमाल नहीं कीं।</string>
+    <string name="meter_ask_higher">बिल के हिसाब से रोज़ औसत %1$s यूनिट। बिल के बाद से आपकी असली खपत रोज़ %2$s यूनिट — बिल के हिसाब से काफ़ी कम।</string>
+    <string name="remind_reading_day">अगले रीडिंग दिन मुझे याद दिलाएँ</string>
+    <string name="remind_reading_day_set">बिल की तारीख़ के 30 दिन बाद याद दिलाने की सुविधा सेट है। उस दिन मीटर की फ़ोटो लें ताकि अगले बिल की सटीक जाँच हो।</string>
+    <string name="reminder_title_reading">BijliCheck: मीटर रीडिंग का दिन</string>
+    <string name="reminder_note_reading">आज मीटर की फ़ोटो लें, ताकि अगले बिल की सटीक जाँच हो सके।</string>
     <string name="result_done">हो गया</string>
     <string name="result_complaint">शिकायत करें</string>
     <string name="result_test_meter">मीटर जाँचें</string>
@@ -130,6 +141,13 @@
     <string name="home_why_card">मेरा बिल ज़्यादा क्यों है?</string>
     <string name="home_save_reading">आज की मीटर रीडिंग सेव करें</string>
     <string name="home_my_records">मेरे रिकॉर्ड</string>
+    <string name="more_title">और</string>
+    <string name="more_usage">खपत</string>
+    <string name="more_appliances">उपकरण</string>
+    <string name="more_savings">बचत</string>
+    <string name="more_prepaid">प्रीपेड सुरक्षा</string>
+    <string name="more_replacement">मीटर बदलाव जाँच</string>
+    <string name="more_settings">सेटिंग</string>
     <string name="home_settings">सेटिंग</string>
     <string name="settings_title">सेटिंग</string>
     <string name="settings_language">भाषा</string>
@@ -271,9 +289,9 @@
     <string name="each_one_note">फ़्रिज, इन्वर्टर, टीवी बॉक्स और चार्जर न भूलें।</string>
     <string name="test_safety">मीटर को न खोलें, न छुएँ। घर में कोई चिकित्सा उपकरण पर निर्भर हो, तो बिजली बंद न करें।</string>
     <string name="start_off">सब बंद करके वीडियो लें</string>
-    <string name="step_off">2 में से 1: सब कुछ बंद</string>
+    <string name="step_off">सब कुछ बंद</string>
     <string name="step_label">उपकरण का लेबल</string>
-    <string name="step_load">2 में से 2: एक उपकरण चालू</string>
+    <string name="step_load">एक उपकरण चालू</string>
     <string name="short_title">वीडियो छोटा है</string>
     <string name="off_short_note">पूरे एक मिनट का वीडियो लें। कम बिजली चलने पर लाइट बहुत देर में टिमटिमाती है।</string>
     <string name="load_short_note">कम से कम 20 सेकंड का वीडियो लें। पूरा एक मिनट बेहतर है।</string>
@@ -311,6 +329,17 @@
     <string name="high_note">पक्का करें कि और कुछ चालू नहीं था, फिर दूसरे उपकरण से दोबारा जाँचें। फिर भी ज़्यादा आए, तो बिजली कंपनी से मीटर की सरकारी जाँच माँगें।</string>
     <string name="low_title">मीटर ने उम्मीद से कम गिना</string>
     <string name="low_note">अक्सर उपकरण कम सेटिंग पर होता है या लेबल से कम बिजली लेता है। यह देखकर फिर जाँचें।</string>
+    <!-- Q2 verdict wording -->
+    <string name="q2_accurate_title">सटीक</string>
+    <string name="q2_accurate_note">मीटर ने लेबल के हिसाब से ही बिजली गिनी। इस जाँच में कोई खराबी नहीं मिली।</string>
+    <string name="q2_retest_title">फिर जाँचें</string>
+    <string name="q2_retest_note">नतीजा अपेक्षित सीमा से बस बाहर है, इससे तय नहीं होता। लेबल के वॉट देखें और उसी उपकरण से दोबारा वीडियो लें।</string>
+    <string name="q2_fast_title">तेज़ चल रहा है — सरकारी जाँच माँगें</string>
+    <string name="q2_fast_note">मीटर ने लेबल से साफ़ ज़्यादा बिजली गिनी। सिर्फ़ बिजली कंपनी या मान्य प्रयोगशाला ही पक्का कर सकती है, इसलिए लिखित में सरकारी जाँच माँगें।</string>
+    <string name="q2_request">सरकारी जाँच की अर्ज़ी लिखें</string>
+    <string name="q2_request_subject">सरकारी मीटर जाँच की अर्ज़ी</string>
+    <string name="q2_request_text">बिजली कंपनी को,\n\nमेरा मीटर %1$s ने %3$s W लेबल वाले उपकरण की जाँच में %2$s W गिना। कृपया इस मीटर की आपकी प्रयोगशाला में सरकारी सटीकता जाँच कराएँ।\n\nयह जाँच बाकी सब कुछ बंद करके की गई थी।</string>
+    <string name="request_letter_saved">अर्ज़ी मेरे रिकॉर्ड में सेव है। इसे बिजली कंपनी के दफ़्तर ले जाएँ।</string>
     <string name="metered">मीटर ने गिना</string>
     <string name="expected">उम्मीद</string>
     <string name="on_label">लेबल पर</string>
@@ -578,15 +607,22 @@
     <string name="preset_update">सहेजी गई जानकारी बदलें</string>
     <string name="meter_comparison">%1$s · आपकी रीडिंग %2$s यूनिट, बिल में %3$s यूनिट। अंतर एक दिन की औसत खपत के भीतर है। रीडिंग का समय अलग हो सकता है।</string>
     <string name="normal_screening">इस मीटर की एक लोड जाँच अपेक्षित सीमा में थी। इससे मीटर की सटीकता तय नहीं होती।</string>
-    <!-- Creep test -->
+    <!-- Creep test, two stages -->
     <string name="creep_option">सब कुछ बंद करके</string>
     <string name="creep_title">सब कुछ बंद करके</string>
-    <string name="creep_note">सब कुछ बंद करके लाइट का वीडियो लें। टिमटिमाए, तो मीटर बिना खपत के बिजली गिन रहा है।</string>
-    <string name="creep_hint">सब कुछ बंद। kWh लाइट को 2 मिनट तक फिल्म करें। बीच में रोक सकते हैं।</string>
-    <string name="creep_quiet_title">मीटर शांत है — अच्छा है</string>
+    <string name="creep_note">दो चरण। पहले मुख्य स्विच ON रखकर: टिमटिमाहट का मतलब बिजली अब भी बह रही है। फिर मुख्य स्विच OFF करके: कोई भी टिमटिमाहट मीटर की ख़ुद की गलती है।</string>
+    <string name="creep_hint_on">सब कुछ बंद, मुख्य स्विच ON। kWh लाइट को 2 मिनट तक फिल्म करें।</string>
+    <string name="creep_hint_off">अब मुख्य स्विच OFF करें। कोई भी टिमटिमाहट मीटर की ख़ुद की गलती है।</string>
+    <string name="creep_title_off">मुख्य स्विच बंद</string>
+    <string name="creep_quiet_title">कोई बिजली नहीं बह रही — अच्छा है</string>
     <string name="creep_quiet_note">लाइट स्थिर रही। कुछ चालू रह गया था, तो वह %1$d W से कम था।</string>
-    <string name="creep_blinking_title">सब बंद होने पर भी गिनता है</string>
-    <string name="creep_blinking_note">सब कुछ बंद होने पर भी मीटर ने बिजली गिनी। स्विच जाँचें और फिर वीडियो लें। फिर भी टिमटिमाए, तो सरकारी मीटर जाँच माँगें।</string>
+    <string name="creep1_blinking_title">बिजली अब भी बह रही है</string>
+    <string name="creep1_blinking_note">सब कुछ बंद और मुख्य स्विच ON रहने पर भी मीटर ने बिजली गिनी। घर में कुछ बिजली ले रहा है, या मीटर गलत गिन रहा है। फ़र्क़ पता करने के लिए मुख्य स्विच OFF करके फिर वीडियो लें।</string>
+    <string name="creep2_quiet_title">मीटर ख़ुद ठीक है</string>
+    <string name="creep2_quiet_note">मुख्य स्विच OFF पर कोई टिमटिमाहट नहीं। घर कुछ न ले, तो मीटर रुक जाता है — यानी पहले दिखी बिजली घर की किसी चीज़ की थी।</string>
+    <string name="creep2_blinking_title">मीटर ख़ुद ख़राब है</string>
+    <string name="creep2_blinking_note">मुख्य स्विच OFF पर भी टिमटिमाया। घर की कोई चीज़ बिजली नहीं ले सकती, तो मीटर बिना खपत के बिजली गिन रहा है। इसे सबूत के रूप में रखें और सरकारी मीटर जाँच माँगें।</string>
+    <string name="creep_stage_two">मुख्य स्विच बंद करके वीडियो लें</string>
     <string name="creep_retest">फिर से वीडियो लें</string>
     <string name="creep_save">शिकायत के सबूत के रूप में सेव करें</string>
     <string name="creep_done">हो गया</string>
@@ -612,6 +648,11 @@
     <string name="sum_enabled">शुल्क के जोड़ की जाँच चालू है</string>
     <string name="sum_skipped">शुल्क के जोड़ की जाँच छोड़ दी है</string>
 <string name="inv_reduce_hint">अगर आप कोई उपकरण कम घंटे चला सकते हैं, तो बचत पेज पर देखें कितनी बचत होगी।</string>
+    <!-- Top 3 saving tips -->
+    <string name="inv_tips_title">बिल घटाने के आसान तरीके</string>
+    <string name="tip_one">1. गीज़र और हीटर इस्तेमाल में न होने पर बंद कर दें। हर मिनट सबसे ज़्यादा बिजली यही लेते हैं।</string>
+    <string name="tip_two">2. फ्रिज, इन्वर्टर और TV बॉक्स बार-बार बंद-चालू न करें — बचत बहुत कम है। गीज़र के टाइमर से ज़्यादा बचत होती है।</string>
+    <string name="tip_three">3. हर महीने रीडिंग के दिन मीटर की फ़ोटो लें। एक मिनट की इस आदत से गलत बिल समय पर पकड़ में आता है।</string>
     <!-- Error states -->
     <string name="inv_error_title">कुछ गड़बड़ी हुई</string>
     <string name="inv_error_tap_retry">नीचे दिए बटन पर टैप करके फिर कोशिश करें।</string>

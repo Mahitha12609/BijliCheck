@@ -122,6 +122,17 @@
     <string name="meter_agree">Your meter now shows %1$s — consistent with the bill.</string>
     <string name="meter_diff">Your meter shows %1$s. The bill points to about %2$s. That is %3$s units off.</string>
     <string name="meter_none">No meter photo yet. Take one to compare.</string>
+    <!-- Meter vs bill, exact rules -->
+    <string name="meter_ask_title">Your bill looks high — ask the utility</string>
+    <string name="meter_exact_match">Your meter shows %1$s, exactly what the bill ends on. The bill matches your meter.</string>
+    <string name="meter_exact_mismatch">Your meter shows %1$s, but the bill ends on %2$s. The bill matches the meter only if the numbers are equal.</string>
+    <string name="meter_wrong_counted">Your meter shows %1$s, but the bill ends on %2$s. The bill counted units you have not used yet.</string>
+    <string name="meter_wrong_general">Your meter shows %1$s, which is below the bill. The bill counted units you have not used yet.</string>
+    <string name="meter_ask_higher">The bill averages %1$s units a day. Since the bill, your real use is %2$s a day — well under what the bill assumes.</string>
+    <string name="remind_reading_day">Remind me on the next reading day</string>
+    <string name="remind_reading_day_set">A reminder is set 30 days after the bill date. Photograph the meter that day for an exact check.</string>
+    <string name="reminder_title_reading">BijliCheck: meter reading day</string>
+    <string name="reminder_note_reading">Photograph your meter today so the next bill gets an exact check.</string>
     <string name="result_done">Done</string>
     <string name="result_complaint">Make complaint</string>
     <string name="result_test_meter">Test my meter</string>
@@ -148,6 +159,13 @@
     <string name="home_save_reading">Save today\'s meter reading</string>
     <string name="home_my_records">My records</string>
     <string name="home_settings">Settings</string>
+    <string name="more_title">More</string>
+    <string name="more_usage">Usage</string>
+    <string name="more_appliances">Appliances</string>
+    <string name="more_savings">Savings</string>
+    <string name="more_prepaid">Prepaid guard</string>
+    <string name="more_replacement">Replacement audit</string>
+    <string name="more_settings">Settings</string>
     <string name="settings_title">Settings</string>
     <string name="settings_language">Language</string>
     <string name="language_system">Phone setting</string>
@@ -273,9 +291,9 @@
     <string name="each_one_note">Do not forget the fridge, the inverter, the TV box and chargers.</string>
     <string name="test_safety">Do not open or touch the meter. Leave the power on if anyone at home depends on a medical device.</string>
     <string name="start_off">Film with everything off</string>
-    <string name="step_off">1 of 2: everything off</string>
+    <string name="step_off">Everything off</string>
     <string name="step_label">Appliance label</string>
-    <string name="step_load">2 of 2: one appliance on</string>
+    <string name="step_load">One appliance on</string>
     <string name="short_title">Too short</string>
     <string name="off_short_note">Film the full minute. With little power flowing, the light blinks rarely.</string>
     <string name="load_short_note">Film for at least 20 seconds. The full minute is better.</string>
@@ -313,6 +331,17 @@
     <string name="high_note">Make sure nothing else was on, then repeat it with another appliance. If it is high again, ask your electricity company for an official meter test.</string>
     <string name="low_title">The meter counted less than expected</string>
     <string name="low_note">Often the appliance was on a lower setting or is weaker than its label. Check that and test again.</string>
+    <!-- Q2 verdict wording -->
+    <string name="q2_accurate_title">Accurate</string>
+    <string name="q2_accurate_note">The meter counted about what the appliance label says. This test found no sign of a fault.</string>
+    <string name="q2_retest_title">Test again</string>
+    <string name="q2_retest_note">The result is just outside the expected range, which is too close to call. Check the label watts and film again with the same appliance.</string>
+    <string name="q2_fast_title">Running fast — request an official test</string>
+    <string name="q2_fast_note">The meter counted clearly more power than the label says. Only the utility or an approved lab can confirm it, so ask for an official test in writing.</string>
+    <string name="q2_request">Write the official test request</string>
+    <string name="q2_request_subject">Request for official meter accuracy test</string>
+    <string name="q2_request_text">To the electricity utility,\n\nMy meter %1$s counted %2$s W while testing an appliance with a %3$s W label. Please arrange an official accuracy test of this meter at your meter laboratory.\n\nThis screening test was done with everything else switched off.</string>
+    <string name="request_letter_saved">The request letter is saved in My records. Take it to the utility office.</string>
     <string name="metered">Meter counted</string>
     <string name="expected">Expected</string>
     <string name="on_label">On the label</string>
@@ -580,15 +609,22 @@
     <string name="preset_update">Replace saved appliance details</string>
     <string name="meter_comparison">%1$s · Your reading %2$s kWh, bill %3$s kWh. Within one day of average use. Reading times may differ.</string>
     <string name="normal_screening">A matching load test was within its expected range. It does not decide meter accuracy.</string>
-    <!-- Creep test -->
+    <!-- Creep test, two stages -->
     <string name="creep_option">Everything switched off</string>
     <string name="creep_title">Everything switched off</string>
-    <string name="creep_note">Film the light with everything off. If it blinks, the meter counts power it should not.</string>
-    <string name="creep_hint">Everything off. Film the kWh light for up to 2 minutes. Stop any time.</string>
-    <string name="creep_quiet_title">The meter is quiet — good</string>
+    <string name="creep_note">Two steps. First with the main switch ON: blinks mean power is still flowing. Then with the main switch OFF: any blink is the meter itself.</string>
+    <string name="creep_hint_on">Everything off, main switch ON. Film the kWh light for up to 2 minutes.</string>
+    <string name="creep_hint_off">Now switch the main switch OFF. Any blink is the meter itself.</string>
+    <string name="creep_title_off">Main switch off</string>
+    <string name="creep_quiet_title">No power is flowing — good</string>
     <string name="creep_quiet_note">The light stayed still. If anything was still on, it used less than %1$d W.</string>
-    <string name="creep_blinking_title">It counts with everything off</string>
-    <string name="creep_blinking_note">The meter counted power while everything was off. Check the switches and film again. If it blinks again, ask for an official meter test.</string>
+    <string name="creep1_blinking_title">Power is still flowing</string>
+    <string name="creep1_blinking_note">The meter counted while everything was off and the main switch was ON. Something in the home is using power, or the meter is counting wrong. Film again with the main switch OFF to tell them apart.</string>
+    <string name="creep2_quiet_title">The meter itself is fine</string>
+    <string name="creep2_quiet_note">No blink with the main switch OFF. The meter stops when your home uses nothing, so the power seen before was something in your home.</string>
+    <string name="creep2_blinking_title">The meter itself is faulty</string>
+    <string name="creep2_blinking_note">It blinked with the main switch OFF. Nothing in the home can be using power, so the meter is counting power that is not there. Keep this as evidence and ask for an official meter test.</string>
+    <string name="creep_stage_two">Film with the main switch off</string>
     <string name="creep_retest">Film again</string>
     <string name="creep_save">Save as complaint evidence</string>
     <string name="creep_done">Done</string>
@@ -614,6 +650,11 @@
     <string name="sum_enabled">Charge total check enabled</string>
     <string name="sum_skipped">Charge total check skipped</string>
 <string name="inv_reduce_hint">If you could run an appliance for fewer hours, the Savings page can estimate what you would save.</string>
+    <!-- Top 3 saving tips -->
+    <string name="inv_tips_title">Easy ways to cut the bill</string>
+    <string name="tip_one">1. Switch off geysers and heaters when not in use. They draw the most power per minute.</string>
+    <string name="tip_two">2. Keep the fridge, inverter and TV box plugged out only when safe — the savings are small. A geyser timer saves more.</string>
+    <string name="tip_three">3. Photograph the meter on the reading day every month. A one-minute habit catches wrong bills early.</string>
     <!-- Error states -->
     <string name="inv_error_title">Something went wrong</string>
     <string name="inv_error_tap_retry">Tap the button below to try again.</string>

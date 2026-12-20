@@ -664,6 +664,12 @@ private fun DiagnosisStep(
         // Findings
         Heading(R.string.inv_findings)
         for (finding in result.findings) FindingCard(finding)
+        // The plain answer always ends with three ways to cut the bill.
+        Heading(R.string.inv_tips_title)
+        BasicText(stringResource(R.string.tip_one), Modifier.padding(vertical = 6.dp), Look.Body)
+        BasicText(stringResource(R.string.tip_two), Modifier.padding(bottom = 6.dp), Look.Body)
+        BasicText(stringResource(R.string.tip_three), Modifier.padding(bottom = 10.dp), Look.Body)
+        Rule()
         if (answers.morePeople == true) Hint(stringResource(R.string.people_note))
         if (answers.estimating && !answers.hasNumbers) Hint(stringResource(R.string.no_estimate))
     }

@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import bijlicheck.app.R
 import bijlicheck.vision.bill.BillField
+import bijlicheck.vision.bill.parseDate
 import java.io.File
 import java.time.Instant
 
@@ -118,25 +119,38 @@ object Reminder {
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L, pending)
     }
 
-    fun notify(context: Context) {
+    /** A nudge on the next expected reading day (bill date + 30 days) to photograph the meter. */
+    fun scheduleReadingDay(context: Context, billTo: String?) {
+        // Bills carry dd-mm-yyyy dates, so reuse the app's date reader rather than ISO.
+        val day = billTo?.let(::parseDate) ?: Instant.now().indiaDate()
+        val at = day.plusDays(30).atStartOfDay(INDIA).plusHours(9).toInstant().toEpochMilli()
+        if (at <= System.currentTimeMillis()) return
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val intent = Intent(context, ReminderReceiver::class.java).putExtra("readingDay", true)
+        val pending = PendingIntent.getBroadcast(context, 8, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+    }
+
+    fun notify(context: Context, readingDay: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL, context.getString(R.string.reminders_channel), NotificationManager.IMPORTANCE_DEFAULT)
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(context.getString(R.string.reminder_title))
-            .setContentText(context.getString(R.string.reminder_note))
+            .setContentTitle(context.getString(if (readingDay) R.string.reminder_title_reading else R.string.reminder_title))
+            .setContentText(context.getString(if (readingDay) R.string.reminder_note_reading else R.string.reminder_note))
             .setAutoCancel(true)
             .build()
         if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            context.getSystemService(NotificationManager::class.java).notify(7, notification)
+            context.getSystemService(NotificationManager::class.java).notify(if (readingDay) 8 else 7, notification)
         }
     }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Reminder.notify(context)
+    override fun onReceive(context: Context, intent: Intent) =
+        Reminder.notify(context, intent.getBooleanExtra("readingDay", false))
 }

@@ -289,16 +289,15 @@ private fun render(answer: VoiceAnswer): String {
         )
         else -> {
             val verdict = when (values["verdict"]) {
-                "NORMAL" -> stringResource(R.string.normal_title)
-                "SLIGHTLY_HIGH" -> stringResource(R.string.slightly_high_title)
-                "SLIGHTLY_LOW" -> stringResource(R.string.slightly_low_title)
-                "HIGH" -> stringResource(R.string.high_title)
+                "NORMAL" -> stringResource(R.string.q2_accurate_title)
+                "SLIGHTLY_HIGH", "SLIGHTLY_LOW" -> stringResource(R.string.q2_retest_title)
+                "HIGH" -> stringResource(R.string.q2_fast_title)
                 "LOW" -> stringResource(R.string.low_title)
                 else -> ""
             }
             val off = when (values["off"]) {
                 "QUIET" -> stringResource(R.string.creep_quiet_title)
-                "BLINKING" -> stringResource(R.string.creep_blinking_title)
+                "BLINKING" -> stringResource(R.string.creep1_blinking_title)
                 else -> ""
             }
             buildString {

@@ -94,24 +94,36 @@ fun CameraScreen() {
     var reviewing by rememberSaveable { mutableStateOf<Shot?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     fun say(@StringRes message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
     fun home() {
         mode = Mode.INVESTIGATE
         investigating = false
         sample = false
+        open = null
     }
     BackHandler(mode != Mode.INVESTIGATE && reviewing == null) { home() }
     val shot = reviewing
     val capture = mode
+    val openTab = open
     if (settings) {
         SettingsPage(store, ::say) { settings = false }
+    } else if (capture == null && openTab == "prepaid") {
+        PrepaidEntry(store, ::say) { open = null }
+    } else if (capture == null && openTab == "replacement") {
+        ReplacementEntry(store, ::say) { open = null }
+    } else if (capture == null && openTab != null) {
+        // Usage and savings open the records on their own tab.
+        val initial = if (openTab == "usage") Screen.USAGE else Screen.SAVINGS
+        Records(store, { ModeTabs(null, true) { mode = it; open = null } }, ::say, initial = initial,
+            onInvestigate = { investigating = true; open = null })
     } else if (capture == null) {
         Records(store, { ModeTabs(null, true) { mode = it } }, ::say, onInvestigate = { mode = Mode.INVESTIGATE; investigating = true })
     } else if (capture == Mode.INVESTIGATE) {
         if (asking) AskScreen(store.records) { asking = false }
         else if (investigating) InvestigationEntry(store, sample, ::home, ::say)
-        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true }, { asking = true })
+        else Home({ sample = it; investigating = true }, { mode = it }, { settings = true }, { asking = true }, { open = it })
     } else if (capture == Mode.LED) {
         TruthTest(store, { ModeTabs(capture, true) { mode = it } }, ::say)
     } else if (shot == null) {
@@ -407,7 +419,10 @@ private fun Modifier.cornerMarks() = drawBehind {
 
 
 @Composable
-private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: () -> Unit, onAsk: () -> Unit) {
+private fun Home(
+    start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: () -> Unit, onAsk: () -> Unit, open: (String) -> Unit
+) {
+    var more by rememberSaveable { mutableStateOf(false) }
     Page(bottom = {}) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             BasicText(stringResource(R.string.app_name), style = Look.Title)
@@ -421,10 +436,20 @@ private fun Home(start: (Boolean) -> Unit, tool: (Mode?) -> Unit, openSettings: 
         Card(stringResource(R.string.home_meter_card), stringResource(R.string.home_led)) { tool(Mode.LED) }
         Card(stringResource(R.string.home_why_card), stringResource(R.string.inv_note)) { start(false) }
         Rule()
-        SmallRow(stringResource(R.string.voice_ask_title)) { onAsk }
-        SmallRow(stringResource(R.string.home_save_reading)) { tool(Mode.PHOTO) }
-        SmallRow(stringResource(R.string.home_my_records)) { tool(null) }
-        SmallRow(stringResource(R.string.try_sample)) { start(true) }
+        // The three questions are the big cards. Everything else is behind a small More.
+        SmallRow(stringResource(R.string.more_title)) { more = !more }
+        if (more) {
+            SmallRow(stringResource(R.string.voice_ask_title)) { onAsk }
+            SmallRow(stringResource(R.string.home_save_reading)) { tool(Mode.PHOTO) }
+            SmallRow(stringResource(R.string.home_my_records)) { tool(null) }
+            SmallRow(stringResource(R.string.more_usage)) { open("usage") }
+            SmallRow(stringResource(R.string.more_appliances)) { open("savings") }
+            SmallRow(stringResource(R.string.more_savings)) { open("savings") }
+            SmallRow(stringResource(R.string.more_prepaid)) { open("prepaid") }
+            SmallRow(stringResource(R.string.more_replacement)) { open("replacement") }
+            SmallRow(stringResource(R.string.try_sample)) { start(true) }
+            SmallRow(stringResource(R.string.more_settings)) { openSettings() }
+        }
         Hint(stringResource(R.string.home_private))
     }
 }

@@ -33,7 +33,7 @@
 | 3 critical defects fixed | ✅ |
 | Investigation engine + 6-step workflow + EN/HI UI | ✅ Done |
 | Backend tests | 7 suites pass (tariff/xray/usage/savings/complaint/prepaid/rights) |
-| UI tests | 153 pass (15 classes) |
+| UI tests | 164 pass (16 classes) |
 | True-up verification | ✅ PASS (parsed FY line; CANNOT_VERIFY only when unreadable) |
 | M2 fixed-charge delta | ✅ 0 (15.40 fixed: recordedMd→1.94, removed FIXED provisional) |
 | Real engine-UI integration | ✅ Wired (ViewModel + withBillCheck) |
@@ -44,7 +44,11 @@
 | Utility auto-detect + GPS preselect | ✅ Done |
 | Arrears/rounding label rules + previous-reading derivation | ✅ Done |
 | Home redesign + guided bill result + EN/HI language setting | ✅ Done |
-| Creep test (everything-off film, 2 min) | ✅ Done |
+| Creep test (two-stage: main ON then OFF) | ✅ Done |
+| Home 3 question cards + More menu | ✅ Done |
+| Meter-vs-bill rules + reading-day reminder | ✅ Done |
+| Q2 verdict wording + official-test request letter | ✅ Done |
+| Q3 top-3 saving tips | ✅ Done |
 | Settings delete-all-data | ✅ Done |
 | Sample demo | PENDING |
 | Voice (Listen TTS + Ask-by-voice) | ✅ Done |

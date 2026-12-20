@@ -46,8 +46,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import bijlicheck.vision.records.MeterReading
+import bijlicheck.vision.records.Reminder
 import bijlicheck.vision.records.SavedRecords
+import bijlicheck.vision.records.indiaDate
 import bijlicheck.vision.records.meterKey
+import bijlicheck.vision.bill.MeterCheck
+import bijlicheck.vision.bill.MeterVerdict
+import bijlicheck.vision.bill.MeterVsBill
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import bijlicheck.app.BlockButton
@@ -542,13 +547,18 @@ internal fun BillOutcome(
     onDone: () -> Unit, onLetter: () -> Unit, onTest: () -> Unit, onEdit: () -> Unit, onKeep: () -> Unit
 ) {
     var workings by rememberSaveable { mutableStateOf(false) }
+    var reminded by rememberSaveable { mutableStateOf(false) }
     val askCount = result.ask.size
     val wrong = result.wrong.isNotEmpty()
     val right = result.right.isNotEmpty() && !wrong && result.ask.isEmpty()
     val plain = plainBill(entry, right)
+    val check = remember(entry, own) { MeterVsBill.check(entry, own, Instant.now().indiaDate()) }
+    val meterWrong = check.verdict == MeterVerdict.WRONG
     val title = when {
-        wrong -> stringResource(R.string.result_wrong)
-        result.ask.isNotEmpty() -> pluralStringResource(R.plurals.result_ask, askCount, askCount)
+        meterWrong || wrong -> stringResource(R.string.result_wrong)
+        check.verdict == MeterVerdict.ASK || result.ask.isNotEmpty() ->
+            if (result.ask.isEmpty()) stringResource(R.string.meter_ask_title)
+            else pluralStringResource(R.plurals.result_ask, askCount, askCount)
         result.right.isNotEmpty() && result.unchecked.isNotEmpty() -> stringResource(R.string.result_partial)
         result.right.isNotEmpty() -> stringResource(R.string.result_right)
         else -> stringResource(R.string.result_unchecked)
@@ -557,12 +567,12 @@ internal fun BillOutcome(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
             BasicText(
                 title,
-                style = Look.Title.copy(color = if (wrong) Look.Lamp else Look.Ink)
+                style = Look.Title.copy(color = if (meterWrong || wrong) Look.Lamp else Look.Ink)
             )
             BasicText(plain, Modifier.padding(top = 8.dp, bottom = 4.dp), Look.Label)
-            BasicText(meterLine(entry, own), Modifier.padding(bottom = 8.dp), Look.Body)
+            BasicText(meterLine(check, entry), Modifier.padding(bottom = 8.dp), Look.Body)
             Rule()
-            SpeakButton(listOf(title, plain, meterLine(entry, own)).joinToString(". "))
+            SpeakButton(listOf(title, plain, meterLine(check, entry)).joinToString(". "))
             TextButton(stringResource(if (workings) R.string.hide_workings else R.string.show_workings),
                 { workings = !workings }, Modifier.fillMaxWidth())
             if (workings) {
@@ -589,9 +599,16 @@ internal fun BillOutcome(
             TextButton(stringResource(R.string.change_details), onEdit, Modifier.fillMaxWidth())
             TextButton(stringResource(R.string.save_bill), onKeep, Modifier.fillMaxWidth())
             TextButton(stringResource(R.string.result_test_meter), onTest, Modifier.fillMaxWidth())
+            val context = LocalContext.current
+            TextButton(stringResource(R.string.remind_reading_day), {
+                Reminder.scheduleReadingDay(context, entry.text[BillField.TO])
+                reminded = true
+            }, Modifier.fillMaxWidth())
+            if (reminded) Hint(stringResource(R.string.remind_reading_day_set))
         }
         Rule()
-        if (wrong || result.ask.isNotEmpty()) BlockButton(stringResource(R.string.result_complaint), onLetter, Modifier.fillMaxWidth())
+        if (meterWrong || wrong || check.verdict == MeterVerdict.ASK || result.ask.isNotEmpty())
+            BlockButton(stringResource(R.string.result_complaint), onLetter, Modifier.fillMaxWidth())
         else BlockButton(stringResource(R.string.result_done), onDone, Modifier.fillMaxWidth())
     }
 }
@@ -622,39 +639,23 @@ private fun plainBill(entry: BillEntry, right: Boolean): String {
     return used + paid + tag
 }
 
-/** Compares the newest own reading with what the bill points to today. */
+/** Compares the newest own reading with the bill, in the plain words of the meter rules. */
 @Composable
-private fun meterLine(entry: BillEntry, own: List<OwnReading>): String {
-    val key = entry.text[BillField.METER]?.meterKey()
-    // Only readings from this meter count; with no meter number on the bill, the household's own readings stand in.
-    val matching = if (key == null) own else own.filter { it.serial.meterKey() == key }
-    val latest = matching.maxByOrNull { it.date }
-    if (latest == null) return stringResource(R.string.meter_none)
-    val closing = entry.number(BillField.CLOSING)
-    val units = entry.number(BillField.UNITS)
-    val days = entry.days()
-    val to = entry.date(BillField.TO)
-    val daily = when {
-        days == null || days == 0L -> null
-        units != null -> units.divide(days.toBigDecimal(), 2, RoundingMode.HALF_UP)
-        else -> null
+private fun meterLine(check: MeterCheck, entry: BillEntry): String {
+    return when (check.verdict) {
+        MeterVerdict.NONE -> stringResource(R.string.meter_none)
+        MeterVerdict.AGREE -> if (check.exact) stringResource(R.string.meter_exact_match, check.billed)
+        else stringResource(R.string.meter_agree, check.shown)
+        MeterVerdict.ASK -> stringResource(
+            R.string.meter_ask_higher,
+            check.billedDaily?.stripTrailingZeros()?.toPlainString() ?: "—",
+            check.actualDaily?.stripTrailingZeros()?.toPlainString() ?: "—"
+        )
+        MeterVerdict.WRONG -> if (check.exact && check.billed.isNotBlank())
+            stringResource(R.string.meter_exact_mismatch, check.shown, check.billed)
+        else if (check.billed.isNotBlank()) stringResource(R.string.meter_wrong_counted, check.shown, check.billed)
+        else stringResource(R.string.meter_wrong_general, check.shown)
     }
-    val expected = when {
-        closing == null -> null
-        daily == null || to == null -> closing
-        else -> {
-            val since = ChronoUnit.DAYS.between(to, latest.date).coerceAtLeast(0)
-            closing + daily.multiply(since.toBigDecimal())
-        }
-    }
-    val shown = latest.kwh.stripTrailingZeros().toPlainString()
-    if (expected == null) return stringResource(R.string.meter_agree, shown)
-    val gap = latest.kwh - expected
-    val leeway = (daily ?: BigDecimal.ONE).max(BigDecimal.ONE)
-    return if (gap.abs() <= leeway) stringResource(R.string.meter_agree, shown)
-    else stringResource(R.string.meter_diff, shown,
-        expected.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(),
-        gap.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString())
 }
 
 @Composable

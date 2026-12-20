@@ -66,12 +66,15 @@ data class Saved(
     val replacements: List<ReplacementRecord> = emptyList()
 )
 
-private enum class Screen { LIST, USAGE, SAVINGS, LETTER }
+internal enum class Screen { LIST, USAGE, SAVINGS, LETTER }
 
 @Composable
-fun Records(store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Unit, onInvestigate: () -> Unit = {}) {
+internal fun Records(
+    store: CaptureStore, tabs: @Composable () -> Unit, say: (Int) -> Unit,
+    initial: Screen = Screen.LIST, onInvestigate: () -> Unit = {}
+) {
     val records = store.records
-    var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+    var screen by rememberSaveable { mutableStateOf(initial) }
     var letter by rememberSaveable { mutableStateOf<String?>(null) }
     var replacing by rememberSaveable { mutableStateOf(false) }
     var prepaid by rememberSaveable { mutableStateOf(false) }
